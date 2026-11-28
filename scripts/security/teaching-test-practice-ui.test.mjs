@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import { locks } from 'node:worker_threads'
+import { acquireTeachingTestTab } from '../../src/lib/teachingTestTabLease.ts'
 
 const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
 const plain = value => JSON.parse(JSON.stringify(value))
@@ -57,7 +59,7 @@ function harness() {
     setTimeout: (fn, delay) => { const id = ++sequence; timeouts.set(id, { fn, delay }); return id }, clearTimeout: id => timeouts.delete(id),
     addEventListener: (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn) }, removeEventListener: (name, fn) => listeners.get(name)?.delete(fn) }
   const jsx = (type, props, key) => ({ type, props: props || {}, key })
-  const globals = { Date: ClockDate, window, document, localStorage, crypto: { randomUUID }, console, Intl, URL, structuredClone }
+  const globals = { Date: ClockDate, window, document, localStorage, navigator: { locks }, crypto: { randomUUID }, console, Intl, URL, structuredClone }
   function evaluate(source, imports, fileName = 'component.tsx') {
     const module = { exports: {} }
     const code = ts.transpileModule(source, { fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
@@ -68,6 +70,11 @@ function harness() {
   const answerOutbox = evaluate(read('src/lib/teachingTestAnswerOutbox.ts'), {}, 'outbox.ts')
   function mount(name, props) {
     const run = runtime()
+    const singleTab = evaluate(read('src/components/teaching/TeachingTestSingleTab.tsx'), {
+      react: run.hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
+      '../../lib/teachingTestTabLease': { acquireTeachingTestTab },
+      './TeachingUI': { TeachingModal: 'TeachingModal', TeachingButton: 'TeachingButton' },
+    })
     const module = evaluate(read('src/components/teaching/TeachingTestRunner.tsx') + '\nexport { TeachingTestResolver, TeachingTestSession };', {
       react: run.hooks, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, 'lucide-react': new Proxy({}, { get: (_target, key) => String(key) }),
       '../../lib/studentTestArchive': studentTestArchive, '../../lib/teaching': { teachingDate: value => value || '' }, '../../lib/teachingTests': { teachingTestError: error => error?.message || String(error), formatTeachingTestWatermark: attempt => `${attempt.watermark_surname || 'Xelay'} · Спроба №${attempt.attempt_number ?? 1}` },
@@ -77,9 +84,10 @@ function harness() {
       './TeachingTestQuestionImages': { TeachingTestQuestionImages: 'TeachingTestQuestionImages' },
       './TeachingTestContent': { TeachingTestContent: 'TeachingTestContent' },
       './TeachingTestExitGuard': { TeachingTestExitGuard: 'TeachingTestExitGuard' },
+      './TeachingTestSingleTab': singleTab,
       './useTeachingTestTabGuard': evaluate(read('src/components/teaching/useTeachingTestTabGuard.ts'), { react: run.hooks }, 'guard.ts'),
     })
-    run.start(module[name], props)
+    run.start(name === 'TeachingTestSingleTab' ? singleTab[name] : module[name], props)
     return run
   }
   return { mount, entries, localEntries, document, otherTabOutbox: () => evaluate(read('src/lib/teachingTestAnswerOutbox.ts'), {}, 'other-tab-outbox.ts'), advance(milliseconds) { now += milliseconds }, mountFullscreen(run, { refuse = false } = {}) {
@@ -107,6 +115,32 @@ function find(run, predicate) { const node = nodes(run.tree).find(predicate); as
 async function click(run, pattern) { const node = find(run, node => node.type === 'TeachingButton' && pattern.test(text(node).trim())); assert.equal(Boolean(node.props.disabled), false, text(node)); node.props.onClick(); await run.flush() }
 async function start(run) { find(run, node => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: true } }); await run.flush(); await click(run, /Почати/) }
 const currentSession = resolver => find(resolver, node => typeof node.type === 'function' && node.props.initialDetail)
+
+test('single-tab boundary refreshes the server before mounting and prevents a second session', async () => {
+  const h=harness(), scope=randomUUID()
+  let accept, reads=0
+  const first=h.mount('TeachingTestSingleTab',{scope,children:'ACTIVE_SESSION',onClose(){},
+    onAcquired(){reads++;return new Promise(resolve=>{accept=resolve})}})
+  await new Promise(resolve=>setImmediate(resolve));await first.flush()
+  assert.equal(reads,1)
+  assert.ok(!text(first.tree).includes('ACTIVE_SESSION'))
+  const second=h.mount('TeachingTestSingleTab',{scope,children:'SECOND_SESSION',onClose(){},
+    onAcquired(){assert.fail('Second tab cannot refresh or mount')}})
+  await new Promise(resolve=>setImmediate(resolve));await second.flush()
+  assert.match(text(second.tree),/іншій вкладці/)
+  accept();await first.flush()
+  assert.equal(first.tree,'ACTIVE_SESSION')
+  first.unmount();second.unmount()
+})
+
+test('failed server refresh leaves the single-tab boundary closed',async()=>{
+  const h=harness(), run=h.mount('TeachingTestSingleTab',{scope:randomUUID(),children:'ACTIVE_SESSION',
+    onClose(){},onAcquired:async()=>{throw Error('offline')}})
+  await new Promise(resolve=>setImmediate(resolve));await run.flush()
+  assert.ok(!text(run.tree).includes('ACTIVE_SESSION'))
+  assert.match(text(run.tree),/стан роботи на сервері/)
+  run.unmount()
+})
 
 test('question images and answer controls have unique stable sibling keys and reset for the next question', async () => {
   const h = harness(), live = boundary(definition())
@@ -884,17 +918,46 @@ test('a missing last answer in a confirmed-exit receipt keeps the student on the
   fx.session.unmount()
 })
 
-test('leaving native fullscreen warns while the visible test stays active; Stay restores fullscreen without a violation', async () => {
+test('Escape from native fullscreen submits the restricted attempt instead of offering to continue', async () => {
   const h = harness(), fx = exitSession(h), screen = h.mountFullscreen(fx.session)
   find(fx.session, node => node.props?.['aria-label'] === 'Розгорнути на весь екран').props.onClick()
   await fx.session.flush(); assert.equal(screen.requests, 1)
   await h.document.exitFullscreen(); await fx.session.flush()
-  assert.ok(find(fx.session, node => node.props?.title === 'Якщо вийду, роботу буде здано'))
-  assert.equal(fx.live.calls.mutate.length, 0)
-  await click(fx.session, /^Залишитися в тесті$/)
-  assert.equal(screen.requests, 2)
-  assert.equal(fx.live.calls.mutate.length, 0)
+  assert.equal(fx.live.calls.mutate.filter(([action])=>action==='record_tab_exit').length,1)
+  assert.match(text(fx.session.tree),/Роботу здано/)
+  assert.doesNotMatch(text(fx.session.tree),/Залишитися в тесті/)
+  assert.equal(screen.requests,1)
   fx.session.unmount()
+})
+
+for (const departure of ['fullscreen', 'tab', 'pagehide']) for (const reload of [false, true]) test(`exit during pending start is submitted after ${departure}, reload=${reload}`, async () => {
+  const h=harness(), source=definition({restrict_tab_switch:true,can_edit:false,can_review:false,questions:[],question_count:1})
+  let accept, attempt=null
+  const detail=()=>plain({test:source,attempt,attempts:[],server_now:new Date(h.now).toISOString()})
+  const live=boundary(source,{detail:async()=>detail(),mutate:async(action)=>{
+    if(action==='start')return new Promise(resolve=>{accept=()=>{
+      attempt={id:'pending-start-attempt',user_id:'synthetic-student',status:'in_progress',current_index:0,question_count:1,current_question:question('one'),answers:{},locked:[],version:1,expires_at:new Date(NOW+60000).toISOString()};resolve(detail())
+    }})
+    assert.equal(action,'record_tab_exit')
+    attempt={...attempt,status:'submitted',current_question:null,completion_reason:'tab_switch',version:2}
+    return detail()
+  }})
+  const sessionProps={...props(live.repository),userId:'synthetic-student',initialDetail:detail()}
+  let run=h.mount('TeachingTestSession',sessionProps)
+  h.mountFullscreen(run);await start(run)
+  assert.equal(typeof accept,'function')
+  if(departure==='fullscreen'){await h.document.exitFullscreen();await run.flush()}
+  else if(departure==='tab')await h.visibility(run,'hidden')
+  else await h.pagehide(run)
+  assert.ok(Object.keys(h.localEntries).some(k=>k.startsWith('xelay-test-start-exit:')))
+  if(reload)run.unmount()
+  accept();await run.flush()
+  if(reload){run=h.mount('TeachingTestSession',{...sessionProps,initialDetail:detail()});await run.flush()}
+  await h.tick(run,2500)
+  assert.deepEqual(live.calls.mutate.map(([action])=>action),['start','record_tab_exit'])
+  assert.match(text(run.tree),/Роботу здано/)
+  assert.equal(Object.keys(h.localEntries).filter(k=>k.startsWith('xelay-test-start-exit:')).length,0)
+  run.unmount()
 })
 
 test('tab restriction opt-out does not install an active guard or count visibility changes', async () => {
@@ -1134,16 +1197,22 @@ test('a restored stale-version answer is not smuggled into forced submission aft
   reopened.unmount()
 })
 
-test('offline hidden tab stays terminal through return and reload, drains its same exit before answers and cannot resume', async () => {
+for (const departure of ['tab', 'fullscreen']) test('offline '+departure+' exit stays terminal through reload, drains its same exit before answers and cannot resume', async () => {
   // Exercise the current visibility listener and the current scoped durable
   // queues. The repository is synthetic; this is not a real-browser visibility
   // claim and performs no live RPC or grade mutation.
   const h = harness(), fx = offlineFixture(h, { restricted: true }), first = fx.mount()
+  if(departure==='fullscreen'){
+    h.mountFullscreen(first)
+    find(first,node=>node.props?.['aria-label']==='Розгорнути на весь екран').props.onClick()
+    await first.flush()
+  }
   const originalId = fx.attempt.id, originalDeadline = fx.attempt.expires_at
   fx.offline = true
   find(first, node => node.props?.question?.id === 'one').props.onChange('LAST_EDIT_BEFORE_OFFLINE_TAB_SWITCH')
   await first.flush()
-  await h.visibility(first, 'hidden')
+  if(departure==='fullscreen'){await h.document.exitFullscreen();await first.flush()}
+  else await h.visibility(first, 'hidden')
   assert.equal(find(first, node => node.props?.question?.id === 'one').props.disabled, true)
   const exits = () => Object.keys(h.localEntries).filter(key => key.startsWith('xelay-test-tab-exit:'))
   assert.equal(exits().length, 1)

@@ -11,6 +11,7 @@ import { TeachingTestQuestionImages } from './TeachingTestQuestionImages'
 import { TeachingTestContent } from './TeachingTestContent'
 import { useTeachingTestTabGuard, type TeachingTestExitAnswer } from './useTeachingTestTabGuard'
 import { TeachingTestExitGuard } from './TeachingTestExitGuard'
+import { TeachingTestSingleTab } from './TeachingTestSingleTab'
 import './teaching-tests.css'
 import './teaching-assessment-phase1.css'
 
@@ -37,7 +38,8 @@ function needsExplicitExitRetry(failure: unknown) {
   const value = failure as { message?: unknown; code?: unknown; status?: unknown } | null
   const message = failure instanceof Error ? failure.message : String(value?.message || '')
   return value?.code === '42501' || value?.status === 401 || value?.status === 403
-    || ['TEST_FORBIDDEN', 'TEST_QA_FORBIDDEN', 'TEST_INVALID_INPUT', 'TEST_NOT_ADMITTED', 'TEST_ATTEMPT_CHANGED']
+    || ['TEST_FORBIDDEN', 'TEST_QA_FORBIDDEN', 'TEST_INVALID_INPUT', 'TEST_NOT_ADMITTED', 'TEST_ATTEMPT_CHANGED',
+      'TEST_DEVICE_REQUIRED', 'TEST_DEVICE_MISMATCH', 'TEST_EXAM_BROWSER_REQUIRED']
       .some(code => message.includes(code))
 }
 
@@ -192,13 +194,22 @@ function TeachingTestResolver({ repository, testId, groupId, userId, qa = false,
     setResolved(null); setGeneration(value => value + 1)
   }
   if (!resolved) return <TeachingModal wide title="Тест" onClose={onClose}>{error ? <><div role="alert" className="teaching-error"><p>{error}</p><p>Для відновлення тесту потрібен зв’язок із сервером. Після його появи перевіримо доступ, таймер і правила виходу.</p><TeachingButton onClick={() => setReload(value => value + 1)}>Спробувати ще раз</TeachingButton></div>{userId && <TeachingAnswerRecovery copy={readTeachingTestAnswerOutbox(userId, testId)} onDiscard={() => { discardTeachingTestAnswerOutbox(userId, testId); setReload(value => value + 1) }} />}</> : <p role="status">Завантажуємо роботу…</p>}</TeachingModal>
-  return <TeachingTestSession key={`${generation}:${resolved.detail.practice ? 'practice' : 'student'}`} repository={resolved.repository} initialDetail={resolved.detail} testId={resolved.detail.practice ? resolved.source.id : testId} groupId={groupId} userId={userId} qa={qa} onClose={onClose} onRestart={restart} />
+  const session = <TeachingTestSession key={`${generation}:${resolved.detail.practice ? 'practice' : 'student'}`} repository={resolved.repository} initialDetail={resolved.detail} testId={resolved.detail.practice ? resolved.source.id : testId} groupId={groupId} userId={userId} qa={qa} onClose={onClose} onRestart={restart} />
+  if (resolved.detail.practice || (resolved.detail.attempt && resolved.detail.attempt.status !== 'in_progress')) return session
+  const owner = userId || resolved.detail.attempt?.user_id
+  const leaseScope = owner ? `${owner}:${resolved.source.publication_family_id || resolved.source.id}` : ''
+  return <TeachingTestSingleTab key={leaseScope} scope={leaseScope} onClose={onClose} onAcquired={async () => {
+    const fresh = await resolved.repository.detail(testId)
+    setResolved(current => current ? { ...current, detail: fresh } : current)
+  }}>{session}</TeachingTestSingleTab>
 }
 
 function TeachingTestSession({ repository, initialDetail, testId, groupId, userId, qa = false, onClose, onRestart }: { repository: TeachingTestSessionRepository; initialDetail: TeachingTestDetail; testId: string; groupId: string; userId?: string; qa?: boolean; onClose: () => void; onRestart: () => void }) {
   const [detail, setDetail] = useState<TeachingTestDetail | null>(initialDetail), [error, setError] = useState('')
   const practice = Boolean(initialDetail.practice)
   const draftOwner = !practice ? userId || initialDetail.attempt?.user_id || '' : ''
+  const startExitKey = draftOwner ? `xelay-test-start-exit:${draftOwner}:${testId}` : ''
+  const starting = useRef(false), exitedDuringStart = useRef(false)
   const [answerCopy, setAnswerCopy] = useState<TeachingTestAnswerOutbox>({ drafts: [], raw: '', error: '' })
   const [actionBusy, setActionBusy] = useState(false), [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved'), [answer, setAnswer] = useState<Answer | undefined>()
   const [rulesAccepted, setRulesAccepted] = useState(false), [confirmFinish, setConfirmFinish] = useState(false), [now, setNow] = useState(Date.now())
@@ -230,7 +241,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   useEffect(() => {
     const changed = () => {
       const active = Boolean(fullscreenRoot.current && (document.fullscreenElement === fullscreenRoot.current || fullscreenRoot.current.contains?.(document.fullscreenElement)))
-      const left = fullscreenActive.current && !active && fullscreenRequest.current && document.visibilityState !== 'hidden'
+      const left = fullscreenActive.current && !active && fullscreenRequest.current
       fullscreenActive.current = active
       setNativeFullscreen(active)
       if (left) onFullscreenExit.current()
@@ -316,6 +327,19 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   const needsCode = Boolean(!practice && test?.require_access_code && !attempt)
   const guardScope = test?.restrict_tab_switch && attempt && !terminal ? `${attempt.user_id}:${attempt.id}` : undefined
   const tabGuard = useTeachingTestTabGuard(guardScope, () => !actionLock.current && !exitRetryPaused.current, reportTabExit, captureExitAnswer)
+  useEffect(() => {
+    if (!guardScope) return
+    let saved = false
+    try { saved = Boolean(startExitKey && localStorage.getItem(startExitKey)) } catch { /* retain in memory */ }
+    if (!exitedDuringStart.current && !saved) return
+    // The attempt ID is known now. Transfer the early exit to its durable queue
+    // before allowing edits, including after a lost start response and reload.
+    void tabGuard.requestExit()
+    if (tabGuard.hasPending()) {
+      exitedDuringStart.current = false
+      try { if (startExitKey) localStorage.removeItem(startExitKey) } catch { /* repeated exit is safe */ }
+    }
+  }, [guardScope, startExitKey])
   function retryExit() {
     // An explicit retry may follow a corrected permission/session or deployment.
     // The durable event is retained; this never permits leaving without a receipt.
@@ -357,8 +381,22 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   }
   const requestClose = () => { void requestLeave().then(allowed => { if (allowed) closeOnce() }) }
   onFullscreenExit.current = () => {
-    if (guardScope) void requestLeave(true).then(allowed => { if (allowed) closeOnce() })
+    // Escape has already left native fullscreen. A confirmation here would
+    // permit continuing outside it, so use the same durable submission as a
+    // hidden tab. Programmatic exit after submission/unmount is disarmed.
+    if (guardScope) void tabGuard.requestExit()
+    else if (starting.current && test?.restrict_tab_switch) {
+      exitedDuringStart.current = true
+      try { if (startExitKey) localStorage.setItem(startExitKey, '1') } catch { /* retain in memory */ }
+    }
   }
+  useEffect(() => {
+    const hidden = () => { if (starting.current && document.visibilityState === 'hidden') onFullscreenExit.current() }
+    const departed = () => { if (starting.current) onFullscreenExit.current() }
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', departed)
+    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', departed) }
+  }, [])
   const answeredCount = attempt ? Object.values(attempt.answers).filter(hasAnswer).length : 0
   useEffect(() => {
     if (!attempt || terminal || totalLeft === null || totalLeft > 0) return
@@ -503,7 +541,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
     } finally { actionLock.current = false }
   }
   function choose(value: Answer) {
-    if (!attempt || !question || locked || totalLeft === 0 || actionLock.current || tabGuard.hasPending() || terminal) return
+    if (!attempt || !question || locked || totalLeft === 0 || actionLock.current || exitedDuringStart.current || tabGuard.hasPending() || terminal) return
     setAnswer(value); setConfirmFinish(false)
     const sent = inFlightAnswer.current
     const baseVersion = sent && sent.version === attempt.version ? sent.version + (sent.changes ? 1 : 0) : attempt.version
@@ -526,6 +564,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   async function action(name: 'start' | 'navigate' | 'finish', index?: number) {
     if (actionLock.current || tabGuard.hasPending()) return
     actionLock.current = true; setActionBusy(true); setError('')
+    starting.current = name === 'start'
     try {
       if (name !== 'start') {
         if (pending.current && locked) pending.current = null
@@ -541,7 +580,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
       if (name === 'start') leaveFullscreen()
       setError(teachingTestError(failure))
     }
-    finally { actionLock.current = false; if (alive.current) setActionBusy(false) }
+    finally { starting.current = false; actionLock.current = false; if (alive.current) setActionBusy(false) }
   }
   async function retry() {
     if (actionLock.current || processing.current) return
@@ -565,7 +604,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   return <TeachingModal wide viewport={inProgress} title={practice ? `Пробне проходження · ${test?.title || 'Тест'}` : qa ? `Тестова спроба · ${test?.title || 'Тест'}` : test?.title || 'Тест'} description={test?.course_title} onClose={requestClose} busy={actionBusy || saveState === 'saving' && !guardScope}>
     <TeachingTestExitGuard active={Boolean(guardScope)} requestLeave={() => requestLeave()} />
     {confirmLeave && <TeachingModal title="Якщо вийду, роботу буде здано" onClose={stayInTest} busy={leaving || Boolean(leaveRequest.current?.confirmed)}>
-      <p className="teaching-note">Викладач увімкнув контроль виходу. Перехід в іншу вкладку, згортання браузера або інший застосунок автоматично здасть роботу вже з першого виходу. Таймер продовжує відлік.</p>
+      <p className="teaching-note">Викладач увімкнув контроль виходу. Перехід в іншу вкладку чи застосунок, згортання браузера або вихід із повного екрана через Escape автоматично здасть роботу вже з першого виходу. Таймер продовжує відлік.</p>
       <p className="teaching-note">Перед виходом надішлемо останню відповідь і дочекаємося підтвердження здачі. Відповіді приймаються лише до завершення їхнього часу. Після здачі повернутися до редагування цієї спроби вже не вийде.</p>
       {leaveRequest.current?.confirmed && (error
         ? <div role="alert" className="teaching-error"><p>{error}</p><p>Сервер ще не підтвердив здачу. Збережені відповіді залишаються у спробі. {exitNeedsAttention ? 'Автоматичні повтори призупинено. Перевірте доступ і повторіть здачу кнопкою нижче.' : 'Залишайтеся у вкладці й повторіть перевірку здачі.'}</p></div>
@@ -584,9 +623,11 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
         {test.description && <p className="whitespace-pre-wrap text-sm leading-relaxed">{test.description}</p>}
         <div className="teaching-test-rules"><Rule icon={<Clock3 size={20} />} title={`${test.duration_seconds / 60} хвилин на спробу`}>Відлік починається після натискання кнопки початку. Час окремих запитань буде показано під час проходження.</Rule><Rule icon={<LockKeyhole size={20} />} title={practice ? 'Можна пройти ще раз' : test.is_personal_retake ? `Дозволена повторна спроба №${test.retake_number}` : 'Одна особиста спроба'}>{practice ? 'Після завершення можна почати нове пробне проходження. Оновлення сторінки продовжує поточне.' : 'Повторне проходження можливе лише після окремого дозволу викладача. Оновлення сторінки продовжує поточну спробу.'}</Rule><Rule icon={<ArrowLeft size={20} />} title={test.allow_return ? 'Повернення дозволено' : 'Без повернення назад'}>{test.allow_skip ? 'Запитання можна пропускати. ' : 'Перед переходом потрібно відповісти. '}{test.question_timer_policy === 'lock_on_leave' ? 'Після переходу відповідь фіксується.' : 'Таймер відкритого запитання продовжується після переходу.'}</Rule><Rule icon={<ClipboardCheck size={20} />} title={test.restrict_copy ? 'Копіювання тексту обмежено' : 'Копіювання тексту дозволено'}>{practice ? 'Після завершення побачите автоматичний попередній результат. Відкриті відповіді автоматично не оцінюються.' : 'Після завершення відповіді перевірить викладач. Свій результат побачите після публікації балів.'}</Rule>{!practice && test.bonus_percent > 0 && <Rule icon={<Trophy size={20} />} title={`До ${test.bonus_points} бонусних балів`}>Бонус для найкращих {test.bonus_percent}% за результатом і швидкістю. Підсумок не перевищує {test.max_points} балів.</Rule>}</div>
         <p className="teaching-note">Запитань {test.question_count} · до {test.max_points} балів. {practice ? 'Пробне проходження доступне незалежно від строку публікації тесту.' : `Доступ з ${teachingDate(test.opens_at, true)} до ${teachingDate(test.closes_at, true)} за Києвом. Після завершення строку доступу робота закривається.`}</p>
-        {test.restrict_tab_switch && <p className="teaching-error" role="note"><strong>Перший вихід із вкладки автоматично здає роботу.</strong> Не переходьте в іншу вкладку чи застосунок і не згортайте браузер. Перед керованим виходом Xelay покаже підтвердження; перемикання вкладок браузер дозволяє помітити лише після самого переходу. Оновлення або закриття сторінки також може завершити спробу. Таймер не зупиняється.</p>}
+        {test.restrict_tab_switch && <p className="teaching-error" role="note"><strong>Перший вихід із вкладки автоматично здає роботу.</strong> Не переходьте в іншу вкладку чи застосунок, не згортайте браузер і не виходьте з повного екрана через Escape. Перед керованим виходом Xelay покаже підтвердження; перемикання вкладок браузер дозволяє помітити лише після самого переходу. Оновлення або закриття сторінки також може завершити спробу. Таймер не зупиняється.</p>}
         {allowExternalLinks && <p className="teaching-note">Викладач дозволив зовнішні посилання. Вони відкриваються в новій вкладці, а таймер продовжує відлік.{test.restrict_tab_switch && ' Контроль виходів застосовується і до цих переходів.'}</p>}
         {test.discourage_capture && <p className="teaching-note">Під час тесту на запитаннях буде позначка вашої спроби.</p>}
+        {!practice && !qa && <p className="teaching-note">Спроба закріплюється за цим браузером і сеансом входу. При обриві зв’язку відповіді залишаються на пристрої. Таймер продовжується. Відповіді, що надійдуть після завершення часу, не зараховуються автоматично.</p>}
+        {test.testing_mode === 'exam' && !practice && <p className="teaching-note">Екзаменаційний режим. Для початку й продовження потрібен Safe Exam Browser для Windows з конфігурацією викладача.</p>}
         {needsCode && <TeachingField label="Код від викладача"><input className={teachingInput} type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} value={accessCode} onChange={event => setAccessCode(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, ''))} /></TeachingField>}
         <label className="teaching-check"><input type="checkbox" checked={rulesAccepted} onChange={event => setRulesAccepted(event.target.checked)} />Я прочитав правила та готовий розпочати</label>
         <TeachingButton primary busy={actionBusy} disabled={!rulesAccepted || (needsCode && accessCode.length !== 8) || now < new Date(test.opens_at).getTime() || now >= new Date(test.closes_at).getTime() || test.status !== 'published'} onClick={() => { if (actionLock.current) return; enterFullscreen(); void action('start') }}><Play size={16} />{practice ? 'Почати пробне проходження' : 'Почати тест'}</TeachingButton>

@@ -1,5 +1,9 @@
 // Keep additions explicit: a busy local checkout can contain unrelated untracked tests.
 export const TASK_FILES = Object.freeze([
+  'api/teaching-exam.ts', 'server/teachingExam.ts',
+  'src/lib/teachingExam.ts', 'src/lib/teachingTestDevice.ts',
+  'supabase/migrations/20261128214811_teaching_attempt_device_and_exam.sql',
+  'tests/teaching-exam-envelope.test.mjs', 'tests/teaching-test-device-database.test.mjs',
   'src/components/opportunities/ResumeStudio.tsx',
   'src/components/opportunities/StudentOpportunities.tsx',
   'src/components/opportunities/StudentOpportunities.css',
@@ -360,6 +364,7 @@ export const TASK_FILES = Object.freeze([
   'scripts/security/teaching-test-publication-ui.test.mjs',
   'scripts/security/teaching-test-prestart-access.test.mjs',
   'scripts/security/teaching-test-practice-auth-boundary.test.mjs',
+  'tests/teaching-test-tab-lease.test.mjs',
   'scripts/security/teaching-test-practice-auth-events.test.mjs',
   'supabase/migrations/202611110050_study_group_member_removal_roles.sql',
   'scripts/security/study-group-member-removal-database.test.mjs',
@@ -615,6 +620,8 @@ export const TASK_FILES = Object.freeze([
   'src/components/teaching/TeachingTests.tsx',
   'src/components/teaching/TeachingTestBuilder.tsx',
   'src/components/teaching/TeachingTestRunner.tsx',
+  'src/components/teaching/TeachingTestSingleTab.tsx',
+  'src/lib/teachingTestTabLease.ts',
   'src/components/teaching/teaching-tests.css',
   'src/components/teaching/LocalTeachingTestsPreview.tsx',
   'scripts/preview-teaching-tests.mjs',
@@ -828,6 +835,7 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'tests/teaching-exam-envelope.test.mjs', 'tests/teaching-test-device-database.test.mjs',
   'tests/student-plus-access-database.test.mjs',
   'tests/teacher-reminder-suggestions.test.mjs',
   'tests/academic-knu-email.test.mjs', 'tests/academic-email-change.test.mjs',
@@ -949,6 +957,7 @@ export const CORE_TESTS = Object.freeze([
   'scripts/security/teaching-test-publication-ui.test.mjs',
   'scripts/security/teaching-test-prestart-access.test.mjs',
   'scripts/security/teaching-test-practice-auth-boundary.test.mjs',
+  'tests/teaching-test-tab-lease.test.mjs',
   'scripts/security/teaching-test-practice-auth-events.test.mjs',
   'scripts/security/study-group-member-removal-database.test.mjs',
   'scripts/security/study-group-member-removal-ui.test.mjs',

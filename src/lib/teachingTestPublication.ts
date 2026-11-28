@@ -7,7 +7,7 @@ const definitionFields = [
   'bonus_percent', 'bonus_points', 'targets', 'questions', 'shuffle_questions',
   'shuffle_answers', 'draw_count', 'overrides', 'require_access_code',
   'restrict_tab_switch', 'discourage_capture', 'allow_external_links',
-  'variants', 'base_variant_title',
+  'variants', 'base_variant_title', 'testing_mode', 'exam_browser_keys',
 ] as const
 
 // Only authored configuration belongs in a draft. Staff receipts, other
@@ -47,6 +47,6 @@ export function teachingPublicationChanges(before: TeachingTest, after: Teaching
     changed(['targets', 'overrides']) && 'Отримувачі та особисті умови',
     changed(['max_points', 'bonus_percent', 'bonus_points', 'journal_date', 'work_type', 'category']) && 'Оцінювання та журнал',
     changed(['allow_skip', 'allow_return', 'question_timer_policy', 'restrict_copy', 'require_access_code',
-      'restrict_tab_switch', 'discourage_capture', 'allow_external_links', 'shuffle_questions', 'shuffle_answers']) && 'Правила проходження',
+      'restrict_tab_switch', 'discourage_capture', 'allow_external_links', 'shuffle_questions', 'shuffle_answers', 'testing_mode', 'exam_browser_keys']) && 'Правила проходження',
   ].filter((value): value is string => Boolean(value))
 }

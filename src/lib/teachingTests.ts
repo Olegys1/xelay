@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { teachingError } from './teaching'
+import { teachingExamRequest } from './teachingExam'
 import type { TeachingRubric } from './teachingRubrics'
 
 export type TeachingTestQuestionKind = 'choice' | 'boolean' | 'sorting' | 'sequence' | 'sequence_select' | 'multiple' | 'short_text' | 'numerical' | 'calculated' | 'cloze' | 'essay'
@@ -67,6 +68,7 @@ export type TeachingTest = {
   shuffle_questions?: boolean; shuffle_answers?: boolean; draw_count?: number | null; overrides?: TeachingTestOverride[]
   results_ready_at?: string
   require_access_code?: boolean; restrict_tab_switch?: boolean; discourage_capture?: boolean; allow_external_links?: boolean
+  testing_mode?: 'standard' | 'exam'; exam_configured?: boolean; exam_browser_keys?: string[]
   qa_own_attempt?: boolean; qa_can_enable?: boolean; qa_can_start?: boolean
   variants?: TeachingTestVariant[]
   base_variant_title?: string
@@ -139,6 +141,13 @@ export function teachingTestError(error: unknown): string {
     TEST_FORBIDDEN: 'Цей тест або дія недоступні вашому акаунту.',
     TEST_NOT_ADMITTED: 'Викладач поки не допустив вас до цього тесту. Зверніться до викладача.',
     TEST_INVALID_INPUT: 'Перевірте запитання, відповіді, бали, час і отримувачів.',
+    TEST_DEVICE_REQUIRED: 'Для цієї спроби потрібні чинний вхід і доступне сховище браузера. Локальна копія відповідей доступна після відновлення входу.',
+    TEST_DEVICE_MISMATCH: 'Цю спробу закріплено за іншим сеансом браузера. Продовжуйте на пристрої, де почали роботу, або зверніться до викладача.',
+    TEST_EXAM_BROWSER_REQUIRED: 'Відкрийте тест у Safe Exam Browser з конфігурацією від викладача.',
+    TEST_EXAM_CONFIG_REQUIRED: 'Додайте Browser Exam Key з підготовленої конфігурації Safe Exam Browser.',
+    TEST_EXAM_CONFIG_INVALID: 'Перевірте Browser Exam Key. Кожен ключ має містити 64 шістнадцяткові символи.',
+    TEST_EXAM_REQUEST_EXPIRED: 'Перевірте час на пристрої та повторіть запит. Час тесту визначає сервер.',
+    TEST_EXAM_UNAVAILABLE: 'Не вдалося підтвердити екзаменаційний браузер. Перевірте з’єднання й повторіть спробу.',
     TEST_IMMUTABLE: 'Студенти вже почали проходження. Створіть окремий тест для інших умов.',
     TEST_QA_DRAFT_REQUIRED: 'Спочатку збережіть тестову чернетку, а потім відкрийте її й опублікуйте.',
     TEST_NOT_OPEN: 'Тест ще не відкрито або час доступу вже завершився.',
@@ -163,6 +172,10 @@ export function teachingTestError(error: unknown): string {
 }
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(name, args)
+  if (error?.message?.includes('TEST_EXAM_BROWSER_REQUIRED')) {
+    if (name === 'xelay_teaching_test') return teachingExamRequest('detail', { id: args.p_test_id })
+    if (name === 'xelay_teaching_test_mutate') return teachingExamRequest(String(args.p_action), args.p_payload as Record<string, unknown>)
+  }
   if (error) throw error
   return data as T
 }

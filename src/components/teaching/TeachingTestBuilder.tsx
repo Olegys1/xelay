@@ -38,7 +38,8 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
       question_timer_policy: retakeFrom.question_timer_policy, restrict_copy: retakeFrom.restrict_copy,
       shuffle_questions: retakeFrom.shuffle_questions, shuffle_answers: retakeFrom.shuffle_answers, draw_count: retakeFrom.draw_count,
       require_access_code: retakeFrom.require_access_code, restrict_tab_switch: retakeFrom.restrict_tab_switch,
-      discourage_capture: retakeFrom.discourage_capture, allow_external_links: retakeFrom.allow_external_links }
+      discourage_capture: retakeFrom.discourage_capture, allow_external_links: retakeFrom.allow_external_links,
+      testing_mode: retakeFrom.testing_mode, exam_configured: retakeFrom.exam_configured }
   })
   const [opensAt, setOpensAt] = useState(retakeFrom ? '' : localDeadline(test.opens_at)), [closesAt, setClosesAt] = useState(retakeFrom ? '' : localDeadline(test.closes_at))
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmPublish, setConfirmPublish] = useState(false)
@@ -220,9 +221,9 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
           <div className="teaching-test-grid"><TeachingField label="Відкрити тест" hint="Дата й час за Києвом."><input required type="datetime-local" className={teachingInput} value={opensAt} onChange={event => { setConfirmPublish(false); setOpensAt(event.target.value) }} /></TeachingField><TeachingField label="Закрити тест" hint="У цей час активні спроби теж завершуються."><input required type="datetime-local" className={teachingInput} value={closesAt} min={opensAt} onChange={event => { setConfirmPublish(false); setClosesAt(event.target.value) }} /></TeachingField>
             <TeachingField label="На весь тест, хвилин"><input required type="number" min="1" max="1440" step="1" className={teachingInput} value={test.duration_seconds / 60} onChange={event => update({ duration_seconds: Number(event.target.value) * 60 })} /></TeachingField>
             <TeachingField label="Коли студент залишає запитання"><select className={teachingInput} value={test.question_timer_policy} onChange={event => update({ question_timer_policy: event.target.value as TeachingTest['question_timer_policy'] })}><option value="continue">Таймер продовжується, повернення за правилами</option><option value="lock_on_leave">Зафіксувати відповідь одразу після переходу</option></select></TeachingField></div>
-          <label className="teaching-check"><input type="checkbox" checked={test.allow_skip} onChange={event => update({ allow_skip: event.target.checked })} />Дозволити пропускати запитання</label>
-          <label className="teaching-check"><input type="checkbox" checked={test.allow_return} onChange={event => update({ allow_return: event.target.checked })} />Дозволити повертатися до попередніх запитань</label>
-          <label className="teaching-check"><input type="checkbox" checked={test.restrict_copy} onChange={event => update({ restrict_copy: event.target.checked })} />Обмежити виділення й копіювання тексту завдань</label>
+          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={test.allow_skip} onChange={event => update({ allow_skip: event.target.checked })} />Дозволити пропускати запитання</label>
+          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={test.allow_return} onChange={event => update({ allow_return: event.target.checked })} />Дозволити повертатися до попередніх запитань</label>
+          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={test.restrict_copy} onChange={event => update({ restrict_copy: event.target.checked })} />Обмежити виділення й копіювання тексту завдань</label>
           <TeachingTestIntegritySettings test={test} onChange={update} />
           <p>Копіювання через інтерфейс буде обмежено. Фото екрана та скриншоти повністю заблокувати неможливо. Час кожного запитання налаштовується нижче.</p>
         </section>
@@ -232,8 +233,8 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
         <section data-teaching-guide="test-editor-variants" className="teaching-test-section">
           <h3>Варіанти тесту <TeachingSectionHelp topic="test-editor" step="variant" label="Варіанти й випадкові запитання" iconOnly /></h3>
           <p>Студент випадково отримує один із підготовлених варіантів на початку спроби. Після оновлення сторінки його набір запитань залишиться тим самим. Для всіх варіантів діє спільний максимальний бал.</p>
-          <label className="teaching-check"><input type="checkbox" checked={Boolean(test.shuffle_questions)} onChange={event => update({ shuffle_questions: event.target.checked })} />Перемішувати запитання</label>
-          <label className="teaching-check"><input type="checkbox" checked={Boolean(test.shuffle_answers)} onChange={event => update({ shuffle_answers: event.target.checked })} />Перемішувати варіанти відповідей</label>
+          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={Boolean(test.shuffle_questions)} onChange={event => update({ shuffle_questions: event.target.checked })} />Перемішувати запитання</label>
+          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={Boolean(test.shuffle_answers)} onChange={event => update({ shuffle_answers: event.target.checked })} />Перемішувати варіанти відповідей</label>
           <TeachingField label="Випадково видати запитань кожному студенту" hint={`У найменшому наборі ${smallestSet}. Якщо поле порожнє, усі набори мають містити однакову кількість запитань.`}><input className={teachingInput} type="number" min="1" max={Math.max(1, smallestSet)} step="1" value={test.draw_count ?? ''} onChange={event => update({ draw_count: event.target.value ? Number(event.target.value) : null })} /></TeachingField>
           {Boolean(test.draw_count) && <p>Кожен студент отримає {test.draw_count} випадкових запитань зі свого набору.</p>}
         </section>
