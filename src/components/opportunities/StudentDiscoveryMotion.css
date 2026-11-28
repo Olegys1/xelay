@@ -1,0 +1,125 @@
+.od-feed-track {
+  position: relative;
+  height: 0;
+  color: color-mix(in srgb, var(--od-signal) 85%, var(--op-ink));
+  pointer-events: none;
+}
+
+.od-feed-track[data-kind="job"] { --od-signal: #ba315d; --od-origin: 12.5%; }
+.od-feed-track[data-kind="internship"] { --od-signal: #526bcb; --od-origin: 37.5%; }
+.od-feed-track[data-kind="course"] { --od-signal: #288360; --od-origin: 62.5%; }
+.od-feed-track[data-kind="event"] { --od-signal: #c35b27; --od-origin: 87.5%; }
+
+.od-feed-trace {
+  position: absolute;
+  display: block;
+  top: 8px;
+  left: 0;
+  width: var(--od-origin);
+  height: 5px;
+  border-inline: 2px solid currentColor;
+  overflow: hidden;
+  background: linear-gradient(to right, currentColor, color-mix(in srgb, currentColor 32%, transparent)) left center / 100% 1px no-repeat;
+}
+
+/* Share the gallery's row so opening the trace never moves the results. */
+@media (min-width: 851px) {
+  .od-surface .op-student-panel > .od-destinations,
+  .od-surface .op-student-panel > .od-feed-track {
+    grid-row: 1;
+  }
+
+  .od-feed-track { align-self: end; }
+}
+
+@media (max-width: 760px) {
+  .od-feed-track:is([data-kind="job"], [data-kind="course"]) { --od-origin: 25%; }
+  .od-feed-track:is([data-kind="internship"], [data-kind="event"]) { --od-origin: 75%; }
+}
+
+/* Keep the catalogue still while typing or scrolling. Motion follows a discrete action. */
+@media (prefers-reduced-motion: no-preference) {
+  .od-feed-trace::after {
+    content: "";
+    position: absolute;
+    inset: 1px 0;
+    background: linear-gradient(to right, currentColor 0 3px, transparent 14%);
+    animation: od-feed-transmit 430ms cubic-bezier(.24,.65,.24,1) both;
+  }
+
+  .od-surface .om-content {
+    animation: od-panel-in 240ms cubic-bezier(.19,.72,.22,1);
+  }
+
+  .od-surface .op-student-panel {
+    animation: none;
+  }
+
+  .od-surface .op-student-filters,
+  .od-surface .od-compare-bar,
+  .op-modal:has(.od-comparison-scroll) .od-advice-result {
+    animation: od-detail-in 190ms cubic-bezier(.2,.75,.25,1);
+  }
+
+  .od-surface .od-icon,
+  .od-surface .od-compare-toggle,
+  .od-surface .od-quickfilters > button,
+  .od-surface .om-nav > button {
+    transition: color 150ms ease-out, background-color 170ms ease-out, border-color 170ms ease-out;
+  }
+
+  .od-surface .od-icon svg,
+  .od-surface .od-compare-toggle svg {
+    transform-origin: 50% 62%;
+    transition: transform 225ms cubic-bezier(.2,.82,.25,1.25);
+  }
+
+  .od-surface .od-icon[aria-pressed="true"] svg {
+    transform: translateY(-1px) scale(1.06);
+  }
+
+  .od-surface .od-icon:active svg,
+  .od-surface .od-compare-toggle:active svg {
+    transform: scale(.89);
+    transition-duration: 70ms;
+  }
+
+  .op-overlay:has(.od-comparison-scroll) {
+    animation: od-overlay-in 180ms ease-out;
+  }
+
+  .op-modal:has(.od-comparison-scroll) {
+    /* The shared dialog selector includes four exclusions and would win otherwise. */
+    animation: od-dialog-in 245ms cubic-bezier(.2,.75,.19,1) !important;
+  }
+}
+
+@keyframes od-panel-in {
+  from { opacity: .78; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes od-feed-transmit {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-14%); }
+}
+
+@keyframes od-detail-in {
+  from { opacity: .68; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes od-overlay-in {
+  from { background-color: transparent; }
+}
+
+@keyframes od-dialog-in {
+  from { opacity: .8; transform: translateY(9px) scale(.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-overlay:has(.od-comparison-scroll) {
+    animation: none;
+  }
+}

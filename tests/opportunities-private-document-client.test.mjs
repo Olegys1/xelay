@@ -37,6 +37,13 @@ test('malformed, foreign or unauthorized metadata never triggers a download', as
   }
   const { api, calls } = client(); await assert.rejects(api.loadPrivateDocument('../outside', new AbortController().signal)); assert.equal(calls.length, 0)
 })
+test('approved résumé PDF uses authenticated metadata and download rather than a signed URL', async () => {
+  const resume = { ...file, kind: 'resume', path: `${ownerId}/resume/${id}.pdf` }
+  const { api, calls } = client({ metadata: resume })
+  const result = await api.loadPrivateDocument(id, new AbortController().signal)
+  assert.equal(result.file.kind, 'resume')
+  assert.equal(calls.find(c => c.bucket).path, resume.path)
+})
 test('invalid PDF bytes, mismatched size and cancellation cannot render a document', async () => {
   for (const downloaded of [new Blob(['<html>bad'], { type: 'application/pdf' }), new Blob(['%PDF-too-large'], { type: 'application/pdf' }), new Blob(['%PDF-test'], { type: 'text/html' })]) {
     const { api } = client({ downloaded }); await assert.rejects(api.loadPrivateDocument(id, new AbortController().signal))
@@ -44,7 +51,7 @@ test('invalid PDF bytes, mismatched size and cancellation cannot render a docume
   const controller = new AbortController(), { api } = client({ beforeDownload: () => controller.abort() })
   await assert.rejects(api.loadPrivateDocument(id, controller.signal), { name: 'AbortError' })
 })
-test('company link contains only a file ID; other attachment signing keeps its existing expiry', async () => {
+test('company and résumé links are authenticated; public opportunity attachment keeps existing expiry', async () => {
   const signed = [], { api } = client()
   const supabase = { storage: { from() { return { async createSignedUrl(...args) { signed.push(args); return { data: { signedUrl: 'https://example.test/signed' } } } } } } }
   const { createSupabaseOpportunitiesRepository } = load('src/lib/opportunities/supabaseRepository.ts', {
@@ -52,7 +59,8 @@ test('company link contains only a file ID; other attachment signing keeps its e
   }, { window: { location: { origin: 'https://www.xelay.ink' } } })
   const repo = createSupabaseOpportunitiesRepository()
   assert.equal(await repo.fileUrl(file), `https://www.xelay.ink/business/document/${id}`); assert.equal(signed.length, 0)
-  await repo.fileUrl({ ...file, kind: 'resume', path: `${ownerId}/resume/${id}.pdf` }); assert.equal(signed.length, 1); assert.equal(signed[0][1], 60)
+  assert.equal(await repo.fileUrl({ ...file, kind: 'resume', path: `${ownerId}/resume/${id}.pdf` }), `https://www.xelay.ink/business/document/${id}`); assert.equal(signed.length, 0)
+  await repo.fileUrl({ ...file, kind: 'opportunity', path: `${ownerId}/opportunity/${id}.pdf` }); assert.equal(signed.length, 1); assert.equal(signed[0][1], 60)
 })
 
 function viewer() {

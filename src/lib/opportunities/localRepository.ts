@@ -1,6 +1,7 @@
+import { blankResumeReview, employerResume, resumeSubmissionIssues } from './resumeWorkflow'
 import { emptyResume } from './types'
 import { organizationVerificationIssues, organizationOfferIssues } from './organizations'
-import { createCareerFixtures, LOCAL_ACTORS, LOCAL_WORKSPACE_KEY } from './fixtures'
+import { createCareerFixtures, LOCAL_ACTORS, LOCAL_WORKSPACE_KEY, LOCAL_APPROVED_STUDENT_ID, seedApprovedStudentPreview } from './fixtures'
 import type { LocalCareerStore } from './fixtures'
 import type { CareerFile, OpportunitiesRepository, WorkspaceCommand, WorkspaceRole, WorkspaceSnapshot } from './types'
 
@@ -11,11 +12,12 @@ const required = (value: string, label: string, max = 20000) => { if (!value?.tr
 const url = (value: string) => { if (!value) return; try { const parsed = new URL(value); if (parsed.protocol !== 'https:' || parsed.username || parsed.password) fail('Посилання має починатися з https://.'); } catch { fail('Вкажи коректне захищене посилання (https://).') } }
 const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
 const dates = (start: string, end: string) => { if (!validDate(start) || !validDate(end) || start > end) fail('Перевір початок і завершення періоду.') }
+const nowIso = () => new Date().toISOString()
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
 function readStore(): LocalCareerStore {
   const raw = localStorage.getItem(LOCAL_WORKSPACE_KEY)
   if (!raw) { const initial = createCareerFixtures(); localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(initial)); return initial }
-  try { const value = JSON.parse(raw) as LocalCareerStore; if (value.schema !== 1 || !Array.isArray(value.companies) || !value.resumes) fail('Несумісний локальний приклад. Скористайся кнопкою «Скинути приклад».'); value.companies.forEach(c => c.revision ||= 1); value.opportunities.forEach(o => o.revision ||= 1); value.campaigns.forEach(c => c.revision ||= 1); return value } catch { return fail('Не вдалося прочитати локальний приклад. Скористайся кнопкою «Скинути приклад».') }
+  try { const value = JSON.parse(raw) as LocalCareerStore; if (value.schema !== 1 || !Array.isArray(value.companies) || !value.resumes) fail('Несумісний локальний приклад. Скористайся кнопкою «Скинути приклад».'); value.resumeReviews ||= {}; value.recruiterSubscriptions ||= []; value.companies.forEach(c => c.revision ||= 1); value.opportunities.forEach(o => o.revision ||= 1); value.campaigns.forEach(c => c.revision ||= 1); return value } catch { return fail('Не вдалося прочитати локальний приклад. Скористайся кнопкою «Скинути приклад».') }
 }
 function openFileDb(): Promise<IDBDatabase> { return new Promise((resolve, reject) => { const request = indexedDB.open(DB_NAME, 1); request.onupgradeneeded = () => request.result.createObjectStore('files'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(new Error('Браузер не дозволив зберегти файл.')) }) }
 async function fileStorage(id: string, blob?: Blob): Promise<Blob | null> {
@@ -24,8 +26,8 @@ async function fileStorage(id: string, blob?: Blob): Promise<Blob | null> {
 }
 export async function resetLocalOpportunities() { localStorage.removeItem(LOCAL_WORKSPACE_KEY); const db = await openFileDb(); await new Promise<void>((resolve, reject) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').clear(); tx.oncomplete = () => { db.close(); resolve() }; tx.onerror = () => { db.close(); reject(new Error('Не вдалося очистити файли прикладу.')) } }) }
 
-export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium = false, fresh = false): OpportunitiesRepository {
-  const identity = { ...LOCAL_ACTORS[role], ...(fresh && (role === 'company' || role === 'school') ? { id: role === 'school' ? '10000000-0000-4000-8000-000000000007' : '10000000-0000-4000-8000-000000000006', name: 'Представник організації' } : {}), premium }
+export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium = false, fresh = false, approvedStudent = false): OpportunitiesRepository {
+  const identity = { ...LOCAL_ACTORS[role], ...(fresh && (role === 'company' || role === 'school') ? { id: role === 'school' ? '10000000-0000-4000-8000-000000000007' : '10000000-0000-4000-8000-000000000006', name: 'Представник організації' } : {}), ...(role === 'student' && approvedStudent ? { id: LOCAL_APPROVED_STUDENT_ID } : {}), premium }
   const member = (store: LocalCareerStore, companyId: string, recruiting = false) => identity.role === 'admin' || store.members.some(m => m.companyId === companyId && m.userId === identity.id && m.status === 'accepted' && (recruiting ? m.role !== 'editor' : m.role !== 'recruiter'))
   const owner = (store: LocalCareerStore, companyId: string) => identity.role === 'admin' || store.companies.some(c => c.id === companyId && c.ownerId === identity.id)
   const admin = () => { if (identity.role !== 'admin') fail('Ця дія доступна лише адміністратору.') }
@@ -45,26 +47,72 @@ export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium 
     const all = identity.role === 'admin'
     const actor = { ...identity, name: fresh ? store.companies.find(c => c.ownerId === identity.id)?.contactName || identity.name : identity.name, companyIds: ids }
     const visibleCompanies = store.companies.filter(c => all || ownCompany(c.id) || c.status === 'approved')
-    const verifiedEmployer = ids.some(id => member(store, id, true) && company(store, id).status === 'approved' && company(store, id).kind !== 'school')
+    const verifiedEmployer = ids.some(id => member(store, id, true) && company(store, id).status === 'approved' && company(store, id).kind !== 'school' && store.recruiterSubscriptions?.some(p => p.companyId === id && p.status === 'paid' && p.startsAt <= nowIso() && p.endsAt > nowIso()))
     const result: WorkspaceSnapshot = { actor, companies: visibleCompanies.map(c => all || c.ownerId === identity.id ? c : { ...c, contactEmail: '', contactName: '', legalName: '', registrationCode: '', ownerId: '', reviewNote: '', verificationNote: '', verificationFile: null }), opportunities: store.opportunities.filter(o => all || ownCompany(o.companyId) || ((o.status === 'approved' || o.status === 'closed') && company(store, o.companyId).status === 'approved') || store.applications.some(a => a.opportunityId === o.id && a.studentId === identity.id)), resume: store.resumes[identity.id] || null,
-      candidateResumes: verifiedEmployer ? Object.values(store.resumes).filter(r => r.visibility === 'employers').map(r => ({ ...r, contact: '', file: null })) : [],
+      candidateResumes: verifiedEmployer ? Object.values(store.resumeReviews || {}).filter(r => r.discoverable && r.approvedResume).map(r => employerResume(r.approvedResume!)).slice(0, 60) : [],
       applications: store.applications.filter(a => a.studentId === identity.id || member(store, a.companyId, true) && identity.role !== 'admin').map(a => a.studentId !== identity.id && a.status === 'withdrawn' ? { ...a, contact: '', resumeSnapshot: { ...a.resumeSnapshot, contact: '', file: null } } : a),
       savedIds: store.saved[identity.id] || [], hiddenIds: store.hidden[identity.id] || [], campaigns: store.campaigns.filter(c => all || ownCompany(c.companyId) || (!identity.premium && isLive(store, c.id) && !preferences(store).hiddenCompanyIds.includes(c.companyId))), orders: store.orders.filter(o => all || ownCompany(o.companyId)),
       events: [], metrics: store.campaigns.filter(c => all || ownCompany(c.companyId)).map(c => { const events = store.events.filter(e => e.campaignId === c.id); const reach = new Set(events.filter(e => e.type === 'impression').map(e => e.actorId)).size; const suppressed = reach < store.settings.minimumSegmentSize; return { campaignId: c.id, suppressed, impressions: suppressed ? null : events.filter(e => e.type === 'impression').length, clicks: suppressed ? null : events.filter(e => e.type === 'click').length, saves: suppressed ? null : events.filter(e => e.type === 'save').length, hides: suppressed ? null : events.filter(e => e.type === 'hide').length, reach: suppressed ? null : reach, applications: suppressed ? null : store.applications.filter(a => a.opportunityId === c.opportunityId && a.status !== 'withdrawn').length } }),
       members: store.members.filter(m => all || owner(store, m.companyId) || m.userId === identity.id), reports: store.reports.filter(r => all || r.actorId === identity.id), notifications: store.notifications.filter(n => n.userId === identity.id), audit: all ? store.audit : [], settings: store.settings, preferences: preferences(store) }
+    result.resumeReview = store.resumeReviews?.[identity.id] || blankResumeReview()
+    result.candidateAccess = verifiedEmployer
+    result.resumeQueue = all ? Object.entries(store.resumeReviews || {}).filter(([, review]) => review.status === 'pending').map(([id, review]) => ({ resume: store.resumes[id], review })) : []
+    if (identity.role === 'student' && !result.resumeReview.approvedResume) {
+      result.companies = []; result.opportunities = []; result.campaigns = []
+    }
     return clone(result)
   }
   const validateFile = (store: LocalCareerStore, file: CareerFile | null, kind: CareerFile['kind']) => { if (!file) return null; const canonical = store.files.find(f => f.id === file.id && f.ownerId === identity.id && f.kind === kind && f.path === file.path); if (!canonical) return fail('Прикріпи файл зі свого пристрою повторно.'); return clone(canonical) }
   const notify = (store: LocalCareerStore, userId: string, title: string, body: string) => { store.notifications.unshift({ id: crypto.randomUUID(), userId, title, body, read: false, createdAt: new Date().toISOString() }) }
   return {
-    mode: 'local', async load() { return snapshot(readStore()) },
+    mode: 'local', async load() { const store = readStore(); if (role === 'student' && approvedStudent && seedApprovedStudentPreview(store)) localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(store)); return snapshot(store) },
     async execute(command: WorkspaceCommand) {
       const store = readStore(); const now = new Date().toISOString()
+      if (identity.role === 'student' && !store.resumeReviews?.[identity.id]?.approvedResume && ['saved.toggle','hidden.toggle','report.submit','event.record','entry.reserve'].includes(command.type)) fail('Спочатку дочекайся схвалення резюме.')
       switch (command.type) {
         case 'resume.save': {
-          student(); const r = clone(command.resume); required(r.fullName, 'Ім’я', 120); required(r.headline, 'Заголовок', 180); url(r.portfolioUrl); r.file = validateFile(store, r.file, 'resume')
-          if (!['private', 'employers'].includes(r.visibility)) fail('Оберіть видимість резюме.')
-          r.ownerId = identity.id; r.id = store.resumes[identity.id]?.id || crypto.randomUUID(); r.version = (store.resumes[identity.id]?.version || 0) + 1; r.updatedAt = now; store.resumes[identity.id] = r; break
+          student(); const r = clone(command.resume), current = store.resumes[identity.id]
+          const review = store.resumeReviews?.[identity.id] || blankResumeReview()
+          if (review.status === 'pending') fail('Резюме на перевірці. Поверни його в чернетку.')
+          if (r.version !== (current?.version || 0)) fail('Резюме вже змінилося. Онови сторінку.')
+          required(r.fullName, 'Ім’я', 120); url(r.portfolioUrl); r.file = validateFile(store, r.file, 'resume')
+          if ((r.credentials || []).length > 10) fail('Можна додати до 10 досягнень.')
+          r.credentials = (r.credentials || []).map(c => { url(c.url); return { ...c, verified: false, file: validateFile(store, c.file, 'resume') } })
+          if (r.file && r.credentials.some(c => c.file?.id === r.file?.id)) fail('Резюме і підтвердження мають бути окремими файлами.')
+          r.visibility = 'private'; r.ownerId = identity.id; r.id = current?.id || crypto.randomUUID(); r.version = (current?.version || 0) + 1; r.updatedAt = now
+          store.resumes[identity.id] = r; store.resumeReviews ||= {}
+          store.resumeReviews[identity.id] = { ...review, status: 'draft', note: '', submittedAt: null }
+          break
+        }
+        case 'resume.submit': {
+          student(); const r = store.resumes[identity.id] || fail('Збережи резюме.')
+          if (r.version !== command.expectedVersion) fail('Резюме змінилося. Онови сторінку.')
+          const review = store.resumeReviews?.[identity.id] || blankResumeReview()
+          if (review.status === 'pending') fail('Резюме вже на перевірці.')
+          if (resumeSubmissionIssues(r).length) fail('Заповни обов’язкові поля та підтвердження досягнень.')
+          store.resumeReviews ||= {}; store.resumeReviews[identity.id] = { ...review, status: 'pending', note: '', submittedAt: now }
+          notify(store, LOCAL_ACTORS.admin.id, 'Резюме на перевірці', 'Студент подав профіль можливостей.'); break
+        }
+        case 'resume.withdraw': {
+          student(); const r = store.resumes[identity.id], review = store.resumeReviews?.[identity.id] || fail('Резюме не знайдено.')
+          if (!r || r.version !== command.expectedVersion || review?.status !== 'pending') fail('Статус резюме змінився.')
+          review.status = 'draft'; review.submittedAt = null; break
+        }
+        case 'resume.visibility': {
+          student(); const review = store.resumeReviews?.[identity.id] || fail('Резюме не знайдено.')
+          if (!review?.approvedResume) fail('Спочатку потрібне схвалення резюме.')
+          review.discoverable = command.visible === true; break
+        }
+        case 'resume.review': {
+          admin(); const r = store.resumes[command.ownerId], review = store.resumeReviews?.[command.ownerId] || fail('Резюме не знайдено.')
+          if (!r || r.version !== command.expectedVersion || review?.status !== 'pending') fail('Резюме вже змінилося.')
+          if (command.status !== 'approved' && !command.note.trim()) fail('Напиши, що виправити.')
+          if (command.status === 'approved') {
+            if (resumeSubmissionIssues(r).length || (r.credentials || []).some(c => !command.verifiedCredentialIds.includes(c.id))) fail('Перевір усі додані підтвердження.')
+            review.approvedResume = clone({ ...r, credentials: (r.credentials || []).map(c => ({ ...c, verified: true })) })
+          }
+          review.status = command.status; review.note = command.note.trim().slice(0, 2000); review.reviewedAt = now
+          notify(store, command.ownerId, command.status === 'approved' ? 'Резюме схвалено' : 'Коментар до резюме', review.note || 'Відкрий можливості Xelay.'); break
         }
         case 'company.save': {
           if (identity.role === 'student') fail('Створи компанію з кабінету компанії.')
@@ -86,7 +134,7 @@ export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium 
         case 'saved.toggle': { student(); opportunity(store, command.id); const list = store.saved[identity.id] ||= []; const index = list.indexOf(command.id); if (index >= 0) list.splice(index, 1); else list.push(command.id); break }
         case 'hidden.toggle': { student(); opportunity(store, command.id); const list = store.hidden[identity.id] ||= []; const index = list.indexOf(command.id); if (index >= 0) list.splice(index, 1); else list.push(command.id); break }
         case 'application.submit': {
-          student(); if (!command.consent) fail('Підтвердь передачу резюме цій компанії.'); const o = opportunity(store, command.opportunityId); if (o.status !== 'approved' || company(store, o.companyId).status !== 'approved' || o.deadline && o.deadline < today()) fail('Прийом відгуків уже завершився.'); if (o.applicationMode !== 'internal') fail('Відгук на цю можливість подається на сайті компанії.'); const r = o.kind === 'course' ? emptyResume(identity) : store.resumes[identity.id] || fail('Спочатку збережи своє резюме.'); required(command.contact, 'Контакт', 300); if (store.applications.some(a => a.studentId === identity.id && a.opportunityId === o.id)) fail('Відгук на цю можливість уже існує. Переглянь його у «Мої відгуки».'); store.applications.push({ id: crypto.randomUUID(), opportunityId: o.id, companyId: o.companyId, studentId: identity.id, studentName: r.fullName, message: command.message.trim().slice(0, 5000), contact: command.contact.trim(), resumeShared: o.kind !== 'course', resumeSnapshot: clone({ ...r, contact: command.contact.trim() }), status: 'sent', messages: [], createdAt: now, updatedAt: now }); notify(store, company(store, o.companyId).ownerId, 'Новий відгук', `${r.fullName} · ${o.title}`); break
+          student(); const approvedResume = store.resumeReviews?.[identity.id]?.approvedResume || fail('Спочатку дочекайся схвалення резюме.'); if (command.resumeVersion !== undefined && command.resumeVersion !== approvedResume.version) fail('Схвалене резюме змінилося. Перевір його перед відгуком.'); if (!command.consent) fail('Підтвердь передачу резюме цій компанії.'); const o = opportunity(store, command.opportunityId); if (o.status !== 'approved' || company(store, o.companyId).status !== 'approved' || o.deadline && o.deadline < today()) fail('Прийом відгуків уже завершився.'); if (o.applicationMode !== 'internal') fail('Відгук на цю можливість подається на сайті компанії.'); const r = ['course', 'event'].includes(o.kind) ? { ...emptyResume(identity), fullName: approvedResume.fullName } : employerResume(approvedResume!, true); required(command.contact, 'Контакт', 300); if (store.applications.some(a => a.studentId === identity.id && a.opportunityId === o.id)) fail('Відгук на цю можливість уже існує. Переглянь його у «Мої відгуки».'); store.applications.push({ id: crypto.randomUUID(), opportunityId: o.id, companyId: o.companyId, studentId: identity.id, studentName: r.fullName, message: command.message.trim().slice(0, 5000), contact: command.contact.trim(), resumeShared: !['course', 'event'].includes(o.kind), resumeSnapshot: clone({ ...r, contact: command.contact.trim() }), status: 'sent', messages: [], createdAt: now, updatedAt: now }); notify(store, company(store, o.companyId).ownerId, 'Новий відгук', `${r.fullName} · ${o.title}`); break
         }
         case 'application.status': { const a = store.applications.find(a => a.id === command.id) || fail('Відгук не знайдено.'); if (command.status === 'withdrawn') { if (a.studentId !== identity.id) fail('Відкликати відгук може лише кандидат.') } else { if (!member(store, a.companyId, true) || identity.role === 'admin') fail('Немає доступу до відгуку.'); if (a.status === 'withdrawn' || a.status === 'completed') fail('Цей відгук завершено.'); if (command.status === 'sent') fail('Оберіть новий етап розгляду.'); } a.status = command.status; a.updatedAt = now; notify(store, a.studentId === identity.id ? company(store, a.companyId).ownerId : a.studentId, 'Статус відгуку оновлено', opportunity(store, a.opportunityId).title); break }
         case 'application.message': { const a = store.applications.find(a => a.id === command.id) || fail('Відгук не знайдено.'); if (identity.role === 'admin' || a.studentId !== identity.id && !member(store, a.companyId, true)) fail('Немає доступу до переписки.'); if (a.status === 'withdrawn' || a.status === 'completed') fail('Цей відгук завершено.'); a.messages.push({ id: crypto.randomUUID(), authorId: identity.id, authorName: identity.name, body: required(command.body, 'Повідомлення', 3000), createdAt: now }); a.updatedAt = now; notify(store, a.studentId === identity.id ? company(store, a.companyId).ownerId : a.studentId, 'Повідомлення щодо відгуку', opportunity(store, a.opportunityId).title); break }
@@ -117,7 +165,7 @@ export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium 
     },
     async fileUrl(file) {
       const store = readStore(); const registered = store.files.find(f => f.id === file.id && f.path === file.path) || fail('Файл не знайдено.')
-      const allowed = registered.ownerId === identity.id || store.applications.some(a => a.status !== 'withdrawn' && a.resumeSnapshot.file?.id === registered.id && member(store, a.companyId, true) && identity.role !== 'admin') || store.opportunities.some(o => o.files.some(f => f.id === registered.id) && (o.status === 'approved' && company(store, o.companyId).status === 'approved' || member(store, o.companyId)))
+      const allowed = registered.ownerId === identity.id || (identity.role === 'admin' && registered.kind === 'resume' && Object.entries(store.resumeReviews || {}).some(([id, review]) => review.status === 'pending' && (store.resumes[id]?.file?.id === registered.id || store.resumes[id]?.credentials?.some(c => c.file?.id === registered.id)))) || store.applications.some(a => a.status !== 'withdrawn' && a.resumeSnapshot.file?.id === registered.id && member(store, a.companyId, true) && identity.role !== 'admin') || store.opportunities.some(o => o.files.some(f => f.id === registered.id) && (o.status === 'approved' && company(store, o.companyId).status === 'approved' || member(store, o.companyId)))
       if (!allowed) fail('Немає доступу до цього файлу.'); const blob = await fileStorage(registered.id); if (!blob) return fail('Файл відсутній у цьому браузері. Додай його повторно.'); const objectUrl = URL.createObjectURL(blob); setTimeout(() => URL.revokeObjectURL(objectUrl), 60000); return objectUrl
     },
   }

@@ -16,6 +16,15 @@ test('local organization preview follows the same moderation and consent lifecyc
     assert.equal((await student.load()).companies.some(c=>c.id===org.id),false)
     await assert.rejects(school.execute({type:'company.review',id:org.id,expectedRevision:org.revision,status:'approved',note:''}),/адміністратору/)
   })
+  await t.test('student unlocks catalogue through explicit résumé review',async()=>{
+    const {emptyResume}=load('src/lib/opportunities/types.ts'),state=await student.load()
+    assert.equal(state.opportunities.length,0)
+    let resume={...emptyResume(state.actor),avatarUrl:'https://example.test/avatar.png',headline:'Аналітика',about:'Навчаюся працювати з даними й хочу розвиватися в аналітиці.',education:'Економіка, другий курс',skills:['Excel'],languages:'Українська',city:'Київ',contact:'student@example.test'}
+    resume=(await student.execute({type:'resume.save',resume})).resume
+    await student.execute({type:'resume.submit',expectedVersion:resume.version})
+    await admin.execute({type:'resume.review',ownerId:resume.ownerId,expectedVersion:resume.version,status:'approved',note:'',verifiedCredentialIds:[]})
+    assert.ok((await student.load()).opportunities.length>0)
+  })
   await t.test('moderator accepts current application; private evidence is not public',async()=>{
     const pending=await school.execute({type:'company.submit',id:org.id});org=pending.companies.find(c=>c.id===org.id)
     await assert.rejects(school.execute({type:'company.save',company:org}),/перевірки/)

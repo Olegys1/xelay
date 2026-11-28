@@ -50,6 +50,9 @@ function friendlyError(error: { message?: string } | null): Error {
     OPPORTUNITIES_INVITATION_UNAVAILABLE: 'Запрошення не надіслано. Перевірте адресу та реєстрацію представника на Xelay.',
     OPPORTUNITIES_LIMIT: 'Досягнуто обмеження. Спробуйте пізніше.',
     OPPORTUNITIES_FILE_INVALID: 'Дозволені PDF-файли до 10 МБ.',
+    OPPORTUNITIES_RESUME_REVIEW_REQUIRED: 'Спочатку надішли резюме й дочекайся схвалення адміністрації.',
+    OPPORTUNITIES_RESUME_PENDING: 'Резюме на перевірці. Поверни його в чернетку, щоб змінити.',
+    OPPORTUNITIES_RESUME_INCOMPLETE: 'Заповни обов’язкові поля та додай підтвердження зазначених досягнень.',
     OPPORTUNITIES_STALE: 'Матеріал уже змінився. Оновіть сторінку й перевірте актуальну версію перед рішенням.',
   }
   return new Error(code && descriptions[code] ? descriptions[code] : 'Не вдалося виконати дію. Спробуйте ще раз.')
@@ -120,7 +123,7 @@ export function createSupabaseOpportunitiesRepository(): OpportunitiesRepository
       return data as CareerFile
     },
     async fileUrl(file: CareerFile) {
-      if (file?.kind === 'company') return new URL(privateDocumentPath(file.id), window.location.origin).href
+      if ((file?.kind === 'company' || file?.kind === 'resume')) return new URL(privateDocumentPath(file.id), window.location.origin).href
       if (!file?.path || !/^[a-f0-9-]+\/(resume|company|opportunity)\/[a-f0-9-]+\.pdf$/i.test(file.path)) {
         throw new Error('Некоректний документ.')
       }

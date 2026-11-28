@@ -1,22 +1,34 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { OpportunitiesRepository, WorkspaceCommand, WorkspaceSnapshot, CareerFile } from '../../lib/opportunities/types'
+import type { WeeklyLesson } from '../../lib/opportunities/studentDiscovery'
+import { CareerModal } from './shared'
 
-export type CareerView = 'opportunities' | 'companies' | 'saved' | 'resume' | 'applications' | 'company' | 'admin' | 'candidates'
-export interface ProfileSeed { name: string; education: string; city: string; skills: string[] }
+export type CareerView = 'opportunities' | 'companies' | 'saved' | 'resume' | 'applications' | 'schools' | 'events' | 'company' | 'admin' | 'candidates'
+export interface ProfileSeed { weeklyLessons?: readonly WeeklyLesson[]; avatarUrl?: string; name: string; education: string; city: string; skills: string[] }
 interface WorkspaceContextValue {
+  localPreview: boolean;
   data: WorkspaceSnapshot; busy: boolean; execute: (command: WorkspaceCommand) => Promise<boolean>;
   upload: (file: File, kind: CareerFile['kind']) => Promise<CareerFile>; fileUrl: (file: CareerFile) => Promise<string>;
   toast: (message: string) => void; profileSeed: ProfileSeed | null; view: CareerView; setView: (view: CareerView) => void;
   selectedOpportunityId: string | null; setSelectedOpportunityId: (id: string | null) => void;
   setConversation: (id: string | null) => void;
+  setNavigationBlocked: (blocked: boolean) => void;
 }
 const Context = createContext<WorkspaceContextValue | null>(null)
 export function useOpportunities() { const value = useContext(Context); if (!value) throw new Error('OpportunitiesProvider required'); return value }
 export function OpportunitiesProvider({ repository, profileSeed = null, children }: { repository: OpportunitiesRepository; profileSeed?: ProfileSeed | null; children: ReactNode }) {
   const [data, setData] = useState<WorkspaceSnapshot | null>(null)
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('')
-  const [view, setView] = useState<CareerView>('opportunities'); const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null)
+  const [view, setCurrentView] = useState<CareerView>('opportunities'); const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null)
+  const navigationBlocked = useRef(false)
+  const [pendingView, setPendingView] = useState<CareerView | null>(null)
+  const setNavigationBlocked = useCallback((blocked: boolean) => { navigationBlocked.current = blocked }, [])
+  const setView = useCallback((next: CareerView) => {
+    if (next === view) return
+    if (navigationBlocked.current) { setPendingView(next); return }
+    setCurrentView(next)
+  }, [view])
   const generation = useRef(0); const locked = useRef(false); const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mutation = useRef(0)
   const [conversation, setConversation] = useState<string | null>(null)
@@ -44,8 +56,8 @@ export function OpportunitiesProvider({ repository, profileSeed = null, children
     return () => { active = false; controller?.abort(); clearInterval(interval); document.removeEventListener('visibilitychange', visibility) }
   }, [conversation, repository])
   const toast = useCallback((text: string) => { setMessage(text); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setMessage(''), 4500) }, [])
-  useEffect(() => { const current = ++generation.current; setData(null); setError(''); setMessage(''); locked.current = false; setBusy(false); setView('opportunities'); const linkedId = new URLSearchParams(window.location.search).get('opportunity'); setSelectedOpportunityId(linkedId && /^[0-9a-f-]{36}$/i.test(linkedId) ? linkedId : null)
-    void repository.load().then(result => { if (current === generation.current) { setData(result); setView(linkedId ? 'opportunities' : ['company', 'school'].includes(result.actor.role) ? 'company' : result.actor.role === 'admin' ? 'admin' : 'opportunities') } }).catch(reason => { if (current === generation.current) setError(reason instanceof Error ? reason.message : 'Не вдалося завантажити розділ.') })
+  useEffect(() => { const current = ++generation.current; setData(null); setError(''); setMessage(''); locked.current = false; navigationBlocked.current = false; setPendingView(null); setBusy(false); setCurrentView('opportunities'); const linkedId = new URLSearchParams(window.location.search).get('opportunity'); setSelectedOpportunityId(linkedId && /^[0-9a-f-]{36}$/i.test(linkedId) ? linkedId : null)
+    void repository.load().then(result => { if (current === generation.current) { setData(result); setCurrentView(linkedId ? 'opportunities' : ['company', 'school'].includes(result.actor.role) ? 'company' : result.actor.role === 'admin' ? 'admin' : 'opportunities') } }).catch(reason => { if (current === generation.current) setError(reason instanceof Error ? reason.message : 'Не вдалося завантажити розділ.') })
     return () => { generation.current += 1; if (toastTimer.current) clearTimeout(toastTimer.current) }
   }, [repository])
   useEffect(() => {
@@ -70,5 +82,5 @@ export function OpportunitiesProvider({ repository, profileSeed = null, children
   }, [repository, toast])
   if (error) return <section className="op-empty" role="alert"><h2>Розділ поки недоступний</h2><p>{error}</p><button className="op-button" onClick={() => window.location.reload()}>Спробувати ще раз</button></section>
   if (!data) return <div className="op-skeleton" role="status" aria-label="Завантаження можливостей"><div /><div /><div /></div>
-  return <Context.Provider value={{ data, busy, execute, upload: (file, kind) => repository.upload(file, kind), fileUrl: file => repository.fileUrl(file), toast, profileSeed, view, setView, selectedOpportunityId, setSelectedOpportunityId, setConversation }}>{children}{message && <div className="op-toast" role="status">{message}<button aria-label="Закрити повідомлення" onClick={() => setMessage('')}>×</button></div>}</Context.Provider>
+  return <Context.Provider value={{ data, busy, execute, localPreview: repository.mode === 'local', upload: (file, kind) => repository.upload(file, kind), fileUrl: file => repository.fileUrl(file), toast, profileSeed, view, setView, setNavigationBlocked, selectedOpportunityId, setSelectedOpportunityId, setConversation }}>{children}{message && <div className="op-toast" role="status">{message}<button aria-label="Закрити повідомлення" onClick={() => setMessage('')}>×</button></div>}{pendingView && <CareerModal title="Зміни ще не збережено" description="Повернися до резюме й збережи чернетку, щоб не втратити введене." onClose={() => setPendingView(null)}><div className="op-modal-actions"><button className="op-button op-button-secondary" onClick={() => { navigationBlocked.current = false; setCurrentView(pendingView); setPendingView(null) }}>Вийти без збереження</button><button className="op-button" onClick={() => setPendingView(null)}>Повернутися до резюме</button></div></CareerModal>}</Context.Provider>
 }
