@@ -16,8 +16,8 @@ export async function loadPrivateDocument(id: string, signal: AbortSignal): Prom
   privateDocumentPath(id)
   const { data, error } = await supabase.rpc('xelay_opportunities_document_access', { p_id: id }).abortSignal(signal)
   signal.throwIfAborted()
-  if (error || !data || data.id !== id || data.kind !== 'company' || !UUID.test(data.ownerId)
-    || data.path !== `${data.ownerId}/company/${id}.pdf` || data.mime !== 'application/pdf'
+  if (error || !data || data.id !== id || !['company', 'resume'].includes(data.kind) || !UUID.test(data.ownerId)
+    || data.path !== `${data.ownerId}/${data.kind}/${id}.pdf` || data.mime !== 'application/pdf'
     || !Number.isSafeInteger(data.size) || data.size < 5 || data.size > MAX_BYTES
     || typeof data.name !== 'string' || !data.name || data.name.length > 180) throw unavailable()
   const result = await supabase.storage.from('opportunities-private').download(data.path,

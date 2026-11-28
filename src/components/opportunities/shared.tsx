@@ -1,14 +1,16 @@
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, ReactElement } from 'react'
+import { createPortal } from 'react-dom'
 import { X, BriefcaseBusiness } from 'lucide-react'
 import { APPLICATION_LABELS, REVIEW_LABELS, ORDER_LABELS } from '../../lib/opportunities/types'
 import type { Company } from '../../lib/opportunities/types'
 
-export function CareerModal({ title, description, onClose, children, wide = false }: { title: string; description?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function CareerModal({ title, description, onClose, children, wide = false, portal = false }: { title: string; description?: string; onClose: () => void; children: ReactNode; wide?: boolean; portal?: boolean }) {
   const ref = useRef<HTMLDivElement>(null); const titleId = useId()
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; const old = document.body.style.overflow; document.body.style.overflow = 'hidden'; ref.current?.focus(); return () => { document.body.style.overflow = old; if (previous?.isConnected) previous.focus() } }, [])
-  return <div className="op-overlay" onClick={event => { if (event.target === event.currentTarget) onClose() }}><div ref={ref} className={`op-modal ${wide ? 'op-modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onClose() } if (event.key === 'Tab') { const controls = [...(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]') || [])].filter(item => item.offsetParent !== null); const first = controls[0], last = controls[controls.length - 1]; if (!first) { event.preventDefault(); return } if (event.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { event.preventDefault(); last.focus() } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === ref.current)) { event.preventDefault(); first.focus() } } }}>
+  const content = <div className="op-overlay" onClick={event => { if (event.target === event.currentTarget) onClose() }}><div ref={ref} className={`op-modal ${wide ? 'op-modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onClose() } if (event.key === 'Tab') { const controls = [...(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]') || [])].filter(item => item.offsetParent !== null); const first = controls[0], last = controls[controls.length - 1]; if (!first) { event.preventDefault(); return } if (event.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { event.preventDefault(); last.focus() } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === ref.current)) { event.preventDefault(); first.focus() } } }}>
     <header className="op-modal-head"><div><h2 id={titleId}>{title}</h2>{description && <p>{description}</p>}</div><button type="button" className="op-icon-button" aria-label="Закрити вікно" onClick={onClose}><X size={20} /></button></header>{children}</div></div>
+  return portal ? createPortal(content, document.body) : content
 }
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   const generated = useId(); const hintId = `${generated}-hint`; let controlId = ''

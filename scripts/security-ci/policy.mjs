@@ -1,5 +1,11 @@
 // Keep additions explicit: a busy local checkout can contain unrelated untracked tests.
 export const TASK_FILES = Object.freeze([
+  'src/components/opportunities/ResumeStudio.tsx',
+  'src/components/opportunities/StudentOpportunities.tsx',
+  'src/components/opportunities/StudentOpportunities.css',
+  'src/lib/opportunities/resumeWorkflow.ts',
+  'supabase/migrations/20261127203017_student_opportunities_resume_review.sql',
+  'tests/opportunities-resume-review.test.mjs',
   'api/billing/winter.ts', 'api/winter/benefits.ts',
   'server/winter-benefits.ts', 'server/winterBilling.ts',
   'src/lib/winterBenefits.ts', 'src/lib/winterBenefitsClient.ts', 'src/hooks/useWinterBenefits.ts',
@@ -845,6 +851,7 @@ export const CORE_TESTS = Object.freeze([
   'tests/opportunities-organizations.test.mjs',
   'tests/opportunities-release.test.mjs',
   'tests/opportunities-local-workflow.test.mjs',
+  'tests/opportunities-resume-review.test.mjs',
   'scripts/security/css-lint.test.mjs',
   'scripts/security/css-utilities.test.mjs',
   'tests/teacher-archive-preview-fixture.test.mjs',

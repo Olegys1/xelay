@@ -1,0 +1,246 @@
+/* Four optical prints share a frame. Their plates and photographic objects move independently. */
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("../../assets/opportunities/cormorant-garamond-cyrillic-medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+.om-shell .od-welcome {
+  padding: clamp(20px, 2.5vw, 36px) 0 clamp(16px, 1.65vw, 24px);
+  align-items: baseline;
+}
+.om-shell .od-welcome h1 {
+  font: 500 clamp(52px, 6.8vw, 98px)/.99 "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  font-kerning: normal;
+  letter-spacing: -.025em;
+  color: var(--op-ink);
+  margin: 0;
+}
+.od-welcome .om-approved-chip {
+  min-height: 40px;
+  color: var(--od-match);
+  border: 0;
+  padding-inline: 0;
+}
+.od-destinations {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 16px;
+  background: #241f25;
+  box-shadow: 0 0 0 1px #38273328, 0 13px 21px -17px #39253b94;
+}
+.od-destination {
+  --od-field: url('../../assets/opportunities/work-field.webp');
+  --od-base: #331322;
+  --od-rim: #ff97ac;
+  --od-swing: -5deg;
+  --od-aspect: 606 / 525;
+  --od-pivot: 68% 8%;
+  --od-roll: 0deg;
+  --od-pan-x: 0px;
+  --od-pan-y: 0px;
+  appearance: none;
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--od-base);
+  text-align: left;
+  color: #fff;
+}
+.od-destination:first-child {border-radius: 13px 2px 2px 13px;}
+.od-destination:last-child {border-radius: 2px 13px 13px 2px;}
+.od-destination-internship {
+  --od-field: url('../../assets/opportunities/internship-field.webp');
+  --od-base: #101b3b;
+  --od-rim: #9bc2ff;
+  --od-aspect: 527 / 496;
+  --od-pin: 40.13% 49.90%;
+  --od-part-action: rotate(-17deg);
+  --od-swing: 8deg;
+  --od-pivot: 51% 53%;
+}
+.od-destination-course {
+  --od-field: url('../../assets/opportunities/course-field.webp');
+  --od-base: #0e302d;
+  --od-rim: #93e9c3;
+  --od-aspect: 551 / 505;
+  --od-pin: 18.4211% 30.297%;
+  --od-part-action: rotate(-6deg);
+  --od-swing: -3deg;
+  --od-roll: -11deg;
+  --od-pivot: 21% 43%;
+}
+.od-destination-event {
+  --od-field: url('../../assets/opportunities/event-field.webp');
+  --od-base: #3e201c;
+  --od-rim: #ffc180;
+  --od-aspect: 579 / 473;
+  --od-pin: 70.2% 27.3%;
+  --od-part-action: translate(3.7%,-1.5%) rotate(5deg);
+  --od-swing: -7deg;
+  --od-roll: 6deg;
+  --od-pivot: 65% 57%;
+}
+.od-category-field {
+  position: absolute;
+  z-index: -2;
+  inset: -3%;
+  background: var(--od-field) center 40% / cover no-repeat;
+  pointer-events: none;
+}
+.od-destination::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--od-base) 95%, black) 0%, transparent 53%);
+}
+.od-destination::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 #ffffff4d, inset 1px 0 0 #ffffff12;
+}
+.od-category-image {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.52;
+  perspective: 560px;
+  user-select: none;
+}
+.od-category-object {
+  display: block;
+  width: auto;
+  height: 91%;
+  aspect-ratio: var(--od-aspect);
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  translate: -50% -50%;
+  filter: drop-shadow(0 9px 6px #07081166);
+  transform-origin: var(--od-pivot);
+}
+.od-category-object img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.od-category-object .od-moving-part {
+  transform-origin: var(--od-pin);
+}
+.od-category-foot {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-content: end;
+  grid-template-rows: auto auto;
+  gap: 3px 8px;
+  padding: 10px clamp(12px, 1.4vw, 22px) clamp(13px, 1.4vw, 21px);
+  color: #fff;
+}
+.od-category-foot strong {
+  font: 580 clamp(20px, 2.1vw, 32px)/1.11 "Segoe UI Variable Display", "Segoe UI", Arial, sans-serif;
+  letter-spacing: -.041em;
+}
+.od-category-count {
+  grid-row: 2;
+  font: 500 12px/1.35 "Segoe UI", sans-serif;
+  color: color-mix(in srgb, var(--od-rim) 57%, white);
+  font-variant-numeric: tabular-nums;
+}
+.od-category-action {
+  grid-column: 2;grid-row: 1 / span 2;align-self: center;
+  display: grid;place-items: center;
+  width: 32px;height: 32px;
+  border-radius: 50%;
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--od-rim) 52%, transparent);
+  background: #0a07131f;
+}
+.od-category-action svg {width: 16px;height: 16px;}
+.od-destination[aria-pressed=true]::after {
+  box-shadow: inset 0 -3px 0 var(--od-rim), inset 0 0 0 1px var(--od-rim);
+}
+.od-destination[aria-pressed=true] .od-category-action {
+  color: var(--od-base);background: var(--od-rim);border-color: transparent;
+}
+button.od-destination:focus-visible {outline: 3px solid #fff;outline-offset: -5px;z-index: 3;}
+.od-locked-destinations {border: 0;}
+.od-locked-destinations>h2 {font-size: 16px;margin: 0 0 12px;}
+.od-locked-destinations .od-destinations {grid-template-columns: repeat(2,minmax(0,1fr));border-radius: 12px;}
+.od-locked-destinations .od-destination {border-radius: 2px;}
+.od-locked-destinations .od-category-foot {padding: 7px 12px 12px;}
+.od-locked-destinations .od-category-foot strong {font-size: 18px;}
+.dark .od-destinations {background: #494149;box-shadow: 0 1px 0 #ffffff17;}
+
+@media (prefers-reduced-motion: no-preference) {
+  button.od-destination .od-category-object,
+  button.od-destination .od-category-field {transition: transform 620ms cubic-bezier(.16,.75,.19,1);}
+  button.od-destination .od-moving-part {transition: transform 570ms cubic-bezier(.22,.86,.27,1.12);}
+  button.od-destination .od-category-action {transition: background-color 210ms, color 210ms, border-color 210ms;}
+  button.od-destination:is(:focus-visible,[aria-pressed=true]) .od-category-object {
+    transform: translateY(-3%) rotate(var(--od-swing)) rotateY(var(--od-roll)) scale(1.045);
+  }
+  button.od-destination:is(:focus-visible,[aria-pressed=true]) .od-category-field {
+    transform: scale(1.04) translate(-1.2%,1.2%);
+  }
+  button.od-destination:is(:focus-visible,[aria-pressed=true]) .od-moving-part {transform: var(--od-part-action);}
+  button.od-destination-job[aria-pressed=true] .od-category-object img {
+    transform-origin: var(--od-pivot);
+    animation: od-badge-settle 760ms ease-in-out;
+  }
+  @keyframes od-badge-settle {0%,100% {transform: rotate(0);}30% {transform: rotate(5deg);}66% {transform: rotate(-2deg);}}
+  button.od-destination[aria-pressed=true] .od-category-action svg {animation: od-confirm-category .32s ease-out;}
+  @keyframes od-confirm-category {from {opacity: .5;transform: scale(.6) rotate(-14deg);}to {opacity: 1;transform: none;}}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  button.od-destination:hover .od-category-object {
+    transform: translate(var(--od-pan-x),calc(var(--od-pan-y) - 3%)) rotate(var(--od-swing)) rotateY(var(--od-roll)) scale(1.045);
+  }
+  button.od-destination:hover .od-category-field {
+    transform: translate(calc(0px - var(--od-pan-x)),calc(0px - var(--od-pan-y))) scale(1.04);
+  }
+  button.od-destination:hover .od-moving-part {transform: var(--od-part-action);}
+  button.od-destination-internship:hover .od-moving-part {transform: rotate(var(--od-bearing,-12deg));}
+  button.od-destination:hover .od-category-action {background: var(--od-rim);color: var(--od-base);}
+}
+@media (max-width:760px) {
+  .od-destinations {grid-template-columns: repeat(2,minmax(0,1fr));}
+  .od-destination:first-child {border-radius: 13px 2px 2px 2px;}
+  .od-destination:nth-child(2) {border-top-right-radius: 13px;}
+  .od-destination:nth-child(3) {border-bottom-left-radius: 13px;}
+  .od-destination:last-child {border-radius: 2px 2px 13px 2px;}
+}
+@media (max-width:560px) {
+  .om-shell .od-welcome {padding: 23px 0 15px;gap: 7px 12px;align-items:center;}
+  .om-shell .od-welcome h1 {font-size:clamp(39px,11.4vw,58px);}
+  .od-welcome .om-approved-chip {font-size:11px;gap:3px;min-height:30px;}
+  .od-welcome .om-approved-chip svg:last-child {display:none;}
+  .od-destinations {padding:2px;gap:2px;}
+  .od-category-image {aspect-ratio:1.72;}
+  .od-category-foot {padding: 7px 9px 11px;gap: 2px 2px;}
+  .od-category-foot strong {font-size:clamp(16px,4.7vw,23px);}
+  .od-category-count {font-size:10px;}
+  .od-category-action {width:23px;height:23px;}
+  .od-category-action svg {width:13px;height:13px;}
+}

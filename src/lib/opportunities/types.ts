@@ -21,12 +21,23 @@ export interface Opportunity {
   status: ReviewStatus; reviewNote: string; files: CareerFile[]; createdAt: string;
 }
 export interface CareerResume {
+  avatarUrl?: string; credentials?: ResumeCredential[];
   id: string; ownerId: string; fullName: string; headline: string; about: string; education: string;
   skills: string[]; languages: string; experience: string; projects: string; city: string;
   format: string; availability: string; salary: string; portfolioUrl: string; contact: string;
   seeking: OpportunityKind[]; visibility: 'private' | 'employers'; file: CareerFile | null;
   version: number; updatedAt: string;
 }
+export interface ResumeCredential {
+  id: string; title: string; issuer: string; issuedOn: string; description: string;
+  url: string; file: CareerFile | null; verified?: boolean;
+}
+export interface ResumeReview {
+  status: 'draft' | 'pending' | 'approved' | 'changes' | 'rejected';
+  note: string; submittedAt: string | null; reviewedAt: string | null;
+  approvedResume: CareerResume | null; discoverable: boolean;
+}
+export interface ResumeReviewItem { resume: CareerResume; review: ResumeReview }
 export interface ApplicationMessage { id: string; authorId: string; authorName: string; body: string; createdAt: string }
 export interface CareerApplication {
   resumeShared?: boolean;
@@ -57,6 +68,7 @@ export interface WorkspaceAudit { id: string; actorId: string; action: string; e
 export interface WorkspaceSettings { enabled: boolean; advertisingEnabled: boolean; entryEnabled: boolean; entryFrequencyDays: number; promotedEvery: number; minimumSegmentSize: number }
 export interface CareerPreferences { digest: boolean; directions: string[]; hiddenCompanyIds: string[]; lastEntryAt: string | null }
 export interface WorkspaceSnapshot {
+  resumeReview?: ResumeReview; resumeQueue?: ResumeReviewItem[]; candidateAccess?: boolean;
   actor: WorkspaceActor; companies: Company[]; opportunities: Opportunity[]; resume: CareerResume | null;
   candidateResumes: CareerResume[]; applications: CareerApplication[]; savedIds: string[]; hiddenIds: string[];
   campaigns: Campaign[]; orders: PlacementOrder[]; events: CampaignEvent[]; metrics?: CampaignMetrics[]; members: CompanyMembership[];
@@ -65,6 +77,10 @@ export interface WorkspaceSnapshot {
 }
 export type WorkspaceCommand =
   | { type: 'resume.save'; resume: CareerResume }
+  | { type: 'resume.submit'; expectedVersion: number }
+  | { type: 'resume.withdraw'; expectedVersion: number }
+  | { type: 'resume.visibility'; visible: boolean }
+  | { type: 'resume.review'; ownerId: string; expectedVersion: number; status: 'approved' | 'changes' | 'rejected'; note: string; verifiedCredentialIds: string[] }
   | { type: 'company.save'; company: Company }
   | { type: 'company.submit'; id: string }
   | { type: 'company.review'; id: string; expectedRevision: number; status: 'approved' | 'changes' | 'rejected'; note: string; partner?: boolean }
@@ -75,7 +91,7 @@ export type WorkspaceCommand =
   | { type: 'opportunity.review'; id: string; expectedRevision: number; status: 'approved' | 'changes' | 'rejected' | 'paused' | 'closed'; note: string }
   | { type: 'saved.toggle'; id: string }
   | { type: 'hidden.toggle'; id: string }
-  | { type: 'application.submit'; opportunityId: string; message: string; contact: string; consent: boolean }
+  | { type: 'application.submit'; opportunityId: string; message: string; contact: string; consent: boolean; resumeVersion?: number }
   | { type: 'application.status'; id: string; status: ApplicationStatus }
   | { type: 'application.message'; id: string; body: string }
   | { type: 'report.submit'; opportunityId: string; reason: string }

@@ -7,7 +7,7 @@ import { loadPrivateDocument } from '../lib/opportunities/privateDocument'
 
 export function PrivateOrganizationDocumentPage({ fileId }: { fileId: string }) {
   const { authUser, isLoading, authReadEpoch, authReadBlocked } = useAuth()
-  const [document, setDocument] = useState<{ blob: Blob; name: string; scope: string } | null>(null)
+  const [document, setDocument] = useState<{ blob: Blob; name: string; scope: string; kind: string } | null>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const scope = `${authUser?.id || ''}:${authReadEpoch}:${fileId}`
@@ -24,7 +24,7 @@ export function PrivateOrganizationDocumentPage({ fileId }: { fileId: string }) 
     if (authUser && !isLoading && !authReadBlocked) {
       void loadPrivateDocument(fileId, controller.signal).then(result => {
         if (controller.signal.aborted) return
-        setDocument({ blob: result.blob, name: result.file.name, scope })
+        setDocument({ blob: result.blob, name: result.file.name, scope, kind: result.file.kind })
       }).catch(reason => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Не вдалося відкрити документ.')
       })
@@ -33,8 +33,8 @@ export function PrivateOrganizationDocumentPage({ fileId }: { fileId: string }) 
   }, [scope, isLoading, authReadBlocked, refresh])
   const visible = !authReadBlocked && authUser && document?.scope === scope ? document : null
   return <main className="mx-auto min-h-dvh w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
-    <Link to="/business" className="mb-8 inline-flex items-center gap-2 text-sm text-primary"><ArrowLeft size={16} />До кабінету</Link>
-    <header className="mb-6 flex items-start gap-3"><ShieldCheck className="mt-1 shrink-0 text-primary" size={24} /><div><p className="text-sm text-muted-foreground">Приватний документ організації</p><h1 className="mt-1 break-words text-xl font-semibold">{visible?.name || 'Перегляд документа'}</h1></div></header>
+    <Link to={visible?.kind === 'company' ? '/business' : '/opportunities'} className="mb-8 inline-flex items-center gap-2 text-sm text-primary"><ArrowLeft size={16} />До кабінету</Link>
+    <header className="mb-6 flex items-start gap-3"><ShieldCheck className="mt-1 shrink-0 text-primary" size={24} /><div><p className="text-sm text-muted-foreground">Приватний документ</p><h1 className="mt-1 break-words text-xl font-semibold">{visible?.name || 'Перегляд документа'}</h1></div></header>
     {isLoading ? <p role="status">Перевіряємо вхід…</p> : !authUser ? <div className="rounded-2xl border border-border p-6"><p>Увійдіть до акаунта власника документа. Пересилання посилання не надає доступу.</p><Link to="/business" className="mt-4 inline-block text-primary underline">Увійти до Xelay</Link><p className="mt-3 text-sm text-muted-foreground">Після входу відкрийте це посилання ще раз.</p></div> : error ? <div role="alert" className="rounded-2xl border border-border p-6"><p>{error}</p><button type="button" className="mt-4 text-primary underline" onClick={() => setRefresh(value => value + 1)}>Перевірити доступ ще раз</button></div> : visible ? <GroupPresentationPdfPreview key={scope} blob={visible.blob} name={visible.name} documentLabel="Документ" /> : <p role="status" className="flex items-center gap-2"><Loader2 size={18} className="animate-spin" />Перевіряємо доступ і відкриваємо PDF…</p>}
   </main>
 }
