@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as profileNames from '../../src/lib/profileNames.ts'
+import * as teachingTestDevice from '../../src/lib/teachingTestDevice.ts'
 import { normalizeGroupReferralCode } from '../../src/lib/groupReferralInvitation.ts'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -167,6 +168,7 @@ test('both Auth clients disable URL session detection; verifier cannot persist o
   const { emailLinkVerifier } = execute(code, {
     '@supabase/supabase-js': { createClient: (_url, _key, config) => { options.push(native(config)); return {} } },
     './supabaseTransport': { createSupabaseTransport: () => async () => {} },
+    './teachingTestDevice': teachingTestDevice,
   })
   emailLinkVerifier()
   assert.deepEqual(options.map((config) => config.auth), [

@@ -72,6 +72,7 @@ test('the author explicitly selects the ordered subset and an imported missing k
 
 test('student selection supports adding, ordering, returning and incomplete autosaves without revealing the key', () => {
   const student = evaluate('src/components/teaching/TeachingTestRunner.tsx', { ...baseImports,
+    './TeachingTestSingleTab': { TeachingTestSingleTab: 'TeachingTestSingleTab' },
     '../../lib/studentTestArchive': studentTestArchive,
     '../../lib/teaching': {}, '../../lib/teachingTests': {}, '../../lib/teachingTestPractice': {},
     '../../lib/teachingTestAnswerOutbox': evaluate('src/lib/teachingTestAnswerOutbox.ts', {}),
