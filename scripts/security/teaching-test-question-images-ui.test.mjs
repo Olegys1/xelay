@@ -20,7 +20,9 @@ function importComponent(path, dependencies, globals = {}) {
   return module.exports
 }
 
-const imageLib = importComponent('../../src/lib/teachingTestQuestionImages.ts', { './supabase': {} })
+const imageLib = importComponent('../../src/lib/teachingTestQuestionImages.ts', {
+  './supabase': {}, './teachingExam': { teachingExamRequest(){assert.fail('No live exam endpoint in image-editor tests')} },
+})
 const jsx = (type, props) => ({ type, props })
 const nodes = value => value == null || typeof value !== 'object' ? [] : Array.isArray(value)
   ? value.flatMap(nodes)

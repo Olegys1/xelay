@@ -48,6 +48,7 @@ function fixture(component,properties={},options={}){
     './TeachingTestQuestionImages':{TeachingTestQuestionImages:'TeachingTestQuestionImages'},'./TeachingTestIntegritySettings':{TeachingTestIntegritySettings:'TeachingTestIntegritySettings'},
     './TeachingTestContent':{TeachingTestContent:'TeachingTestContent'},
     './TeachingTestExitGuard':{TeachingTestExitGuard:'TeachingTestExitGuard'},
+    './TeachingTestSingleTab':{TeachingTestSingleTab:'TeachingTestSingleTab'},
     './useTeachingTestTabGuard':{useTeachingTestTabGuard:()=>({pendingCount:0,hasPending:()=>false})},
     './teaching-tests.css':{},'./teaching-assessment-phase1.css':{},
   }

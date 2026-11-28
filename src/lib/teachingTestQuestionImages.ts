@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { teachingExamRequest } from './teachingExam'
 import type { TeachingTestQuestionImage } from './teachingTests'
 
 export const MAX_TEST_QUESTION_IMAGES = 3
@@ -76,7 +77,11 @@ export async function uploadTeachingTestQuestionImage(courseId: string, userId: 
 }
 
 export async function loadTeachingTestQuestionImage(imageId: string, signal: AbortSignal): Promise<string> {
-  const { data, error } = await supabase.rpc('xelay_teaching_test_question_image', { p_image_id: imageId }).abortSignal(signal)
+  let { data, error } = await supabase.rpc('xelay_teaching_test_question_image', { p_image_id: imageId }).abortSignal(signal)
+  if (error?.message.includes('TEST_EXAM_BROWSER_REQUIRED')) {
+    data = await teachingExamRequest('image', { image_id: imageId }, signal)
+    error = null
+  }
   if (error || typeof data !== 'string' || data.length > MAX_BASE64_LENGTH
       || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
     throw new Error('Не вдалося завантажити зображення.')
