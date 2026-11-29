@@ -91,7 +91,7 @@ test('decorations stay outside administrative, business and authentication route
   for (const path of ['/', '/learning', '/groups', '/teaching', '/winter', '/subscription']) assert.equal(model.winterRouteAllowed(path), true)
 })
 
-const componentFiles = ['src/components/winter/WinterBenefitsPanel.tsx', 'src/components/winter/WinterGiftArt.tsx', 'src/components/winter/WinterAtmosphere.tsx', 'src/components/winter/WinterHolidayArt.tsx', 'src/components/winter/WinterCalendarView.tsx', 'src/components/winter/WinterScratchCard.tsx', 'src/components/winter/WinterArt.tsx', 'src/components/winter/WinterDecorations.tsx', 'src/components/XelayMini.tsx', 'src/lib/winterCampaign.ts']
+const componentFiles = ['src/components/winter/WinterTelegramPrize.tsx', 'src/components/winter/WinterBenefitsPanel.tsx', 'src/components/winter/WinterGiftArt.tsx', 'src/components/winter/WinterAtmosphere.tsx', 'src/components/winter/WinterHolidayArt.tsx', 'src/components/winter/WinterCalendarView.tsx', 'src/components/winter/WinterScratchCard.tsx', 'src/components/winter/WinterArt.tsx', 'src/components/winter/WinterDecorations.tsx', 'src/components/XelayMini.tsx', 'src/lib/winterCampaign.ts']
 const sources = Object.fromEntries(await Promise.all(componentFiles.map(async name => [name, await read(name)])))
 const loaded = new Map(), requirePackage = createRequire(import.meta.url)
 function component(name) {
@@ -270,3 +270,5 @@ test('changing accounts cancels a queued refresh and never restores the previous
   assert.equal(h.props().state.claimedDays.length, 0)
   h.unmount()
 })
+
+test('Telegram gift is server driven and contains an accessible reveal action',()=>{const html=render({...base,telegramPrize:'won'});assert.match(html,/Відкрити мій приз/);assert.match(html,/Telegram Premium/);assert.doesNotMatch(render(base),/Відкрити мій приз/);});

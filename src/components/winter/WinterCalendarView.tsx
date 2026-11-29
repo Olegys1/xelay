@@ -69,7 +69,9 @@ export function WinterCalendarView({ state, onClaim, loading = false, pending = 
         <nav className="wg-detail-navigation" aria-label="Перегляд днів"><button type="button" onClick={() => choose(Math.max(1, day - 1))} disabled={day === 1 || busy} aria-label="Попередній день"><ArrowLeft size={16}/></button><span>{day} / 31</span><button type="button" onClick={() => choose(Math.min(31, day + 1))} disabled={day === 31 || busy} aria-label="Наступний день"><ArrowRight size={16}/></button></nav>
       </aside>
     </section>
+    {state?.telegramPrize && <WinterTelegramPrize status={state.telegramPrize}/>}
     <section className="winter-benefits-section" id="winter-benefits" aria-label="Мої подарунки">{benefitsPanel || <><h2>Мої подарунки</h2><p>{state?.eligible ? 'Завантажуємо збережені подарунки…' : 'Увійди у свій акаунт, щоб переглянути подарунки.'}</p></>}</section>
     <footer className="wg-proposal-footer"><span>Xelay</span><p>Календар працює з 1 до 31 грудня 2026 року. Кредити потрібно активувати до 31 січня 2027 року з оплаченою підпискою з ШІ. Інші бонуси й пропозиції діють до 28 лютого. Умови кожного подарунка видно до його використання.</p></footer>
   </main>
 }
+import { WinterTelegramPrize } from './WinterTelegramPrize'

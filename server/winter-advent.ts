@@ -82,7 +82,8 @@ function checkedProgress(raw: unknown, claiming: boolean) {
       || Number(day) > clock.currentDay || (index > 0 && Number(day) <= raw.claimedDays[index - 1]))
     || (!raw.eligible && raw.claimedDays.length > 0)
     || (claiming && (typeof raw.newlyClaimed !== 'boolean' || !raw.eligible))) return fail(503, 'unavailable')
-  return { ...clock, eligible: raw.eligible, ineligibleReason: raw.ineligibleReason, claimedDays: [...raw.claimedDays],
+  if (raw.telegramPrize !== undefined && (!['waiting','entered','won','finished'].includes(raw.telegramPrize) || !raw.eligible)) return fail(503, 'unavailable')
+  return { ...(raw.telegramPrize ? {telegramPrize: raw.telegramPrize} : {}), ...clock, eligible: raw.eligible, ineligibleReason: raw.ineligibleReason, claimedDays: [...raw.claimedDays],
     ...(claiming ? { newlyClaimed: raw.newlyClaimed } : {}) }
 }
 export function createWinterAdventHandler(dependencies: Dependencies = {}) {

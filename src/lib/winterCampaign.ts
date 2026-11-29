@@ -274,6 +274,7 @@ export const WINTER_REWARDS: readonly WinterReward[] = Object.freeze([
 ] as WinterReward[])
 
 export interface WinterAdventState {
+  telegramPrize?: 'waiting' | 'entered' | 'won' | 'finished'
   campaignId: typeof WINTER_CAMPAIGN_ID
   userId: string | null
   serverNow: string
@@ -314,7 +315,8 @@ export function parseWinterAdventState(value: unknown): WinterAdventState {
     || (v.userId === null) !== (v.ineligibleReason === 'guest')
     || !Array.isArray(v.claimedDays) || !v.claimedDays.every(day => Number.isInteger(day) && day >= 1 && day <= Number(v.currentDay))
     || new Set(v.claimedDays).size !== v.claimedDays.length || !v.eligible && v.claimedDays.length !== 0) return bad()
-  return { campaignId: WINTER_CAMPAIGN_ID, userId: v.userId as string | null, serverNow: v.serverNow as string,
+  if (v.telegramPrize !== undefined && (!['waiting','entered','won','finished'].includes(String(v.telegramPrize)) || !v.eligible)) return bad()
+  return { ...(v.telegramPrize ? {telegramPrize: v.telegramPrize as WinterAdventState['telegramPrize']} : {}), campaignId: WINTER_CAMPAIGN_ID, userId: v.userId as string | null, serverNow: v.serverNow as string,
     startsAt: WINTER_STARTS_AT, endsAt: WINTER_ADVENT_ENDS_AT, phase: v.phase as WinterAdventState['phase'], currentDay: v.currentDay as number,
     eligible: v.eligible, ineligibleReason: v.ineligibleReason as WinterAdventState['ineligibleReason'], claimedDays: [...v.claimedDays].sort((a, b) => a - b) }
 }
