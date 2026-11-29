@@ -68,7 +68,7 @@ export type TeachingTest = {
   shuffle_questions?: boolean; shuffle_answers?: boolean; draw_count?: number | null; overrides?: TeachingTestOverride[]
   results_ready_at?: string
   require_access_code?: boolean; restrict_tab_switch?: boolean; discourage_capture?: boolean; allow_external_links?: boolean
-  testing_mode?: 'standard' | 'exam'; exam_configured?: boolean; exam_browser_keys?: string[]
+  exam_launch?: 'manual' | 'managed'; exam_exit_policy?: 'after_submit' | 'teacher_code'; testing_mode?: 'standard' | 'exam'; exam_configured?: boolean; exam_browser_keys?: string[]
   qa_own_attempt?: boolean; qa_can_enable?: boolean; qa_can_start?: boolean
   variants?: TeachingTestVariant[]
   base_variant_title?: string
@@ -126,6 +126,10 @@ export interface TeachingTestRepository {
 export function teachingTestError(error: unknown): string {
   const message = error instanceof Error ? error.message : String((error as { message?: string })?.message || '')
   const known: Record<string, string> = {
+    TEST_MFA_REQUIRED: 'Підтвердь другий фактор у Xelay та повтори запуск.',
+    TEST_SEB_LAUNCH_EXPIRED: 'Посилання вже використане або застаріло. Відкрий тест із Xelay ще раз.',
+    TEST_SEB_SESSION_EXPIRED: 'Захищений вхід завершився. Запусти SEB із Xelay ще раз.',
+    TEST_SEB_EXIT_LOCKED: 'Спочатку здай роботу. Якщо вихід захищений кодом, звернися до викладача.',
     COURSE_MODULE_LOCKED: 'Спочатку виконайте умови відкриття тесту у модулях курсу.',
     COURSE_MODULE_LECTURE_TEST_REQUIRED: 'Цей тест прив’язаний до опублікованої лекції. Спочатку від’єднайте тест або зніміть лекцію з публікації.',
     TEST_CONFLICT: 'Дані вже змінилися. Оновіть тест і повторіть дію.',

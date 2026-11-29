@@ -1,3 +1,4 @@
+import { teachingSebRequest } from './teachingSeb'
 import { supabase } from './supabase'
 import { teachingExamRequest } from './teachingExam'
 import type { TeachingTestQuestionImage } from './teachingTests'
@@ -77,7 +78,9 @@ export async function uploadTeachingTestQuestionImage(courseId: string, userId: 
 }
 
 export async function loadTeachingTestQuestionImage(imageId: string, signal: AbortSignal): Promise<string> {
-  let { data, error } = await supabase.rpc('xelay_teaching_test_question_image', { p_image_id: imageId }).abortSignal(signal)
+  let { data, error } = typeof window !== 'undefined' && window.location?.pathname === '/exam'
+    ? { data: await teachingSebRequest('image', { image_id: imageId }, signal), error: null }
+    : await supabase.rpc('xelay_teaching_test_question_image', { p_image_id: imageId }).abortSignal(signal)
   if (error?.message.includes('TEST_EXAM_BROWSER_REQUIRED')) {
     data = await teachingExamRequest('image', { image_id: imageId }, signal)
     error = null

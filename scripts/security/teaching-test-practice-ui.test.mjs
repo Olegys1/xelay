@@ -85,6 +85,7 @@ function harness() {
       './TeachingTestContent': { TeachingTestContent: 'TeachingTestContent' },
       './TeachingTestExitGuard': { TeachingTestExitGuard: 'TeachingTestExitGuard' },
       './TeachingTestSingleTab': singleTab,
+      './TeachingSebLaunch': { TeachingSebLaunch: 'TeachingSebLaunch' },
       './useTeachingTestTabGuard': evaluate(read('src/components/teaching/useTeachingTestTabGuard.ts'), { react: run.hooks }, 'guard.ts'),
     })
     run.start(name === 'TeachingTestSingleTab' ? singleTab[name] : module[name], props)
@@ -330,6 +331,18 @@ test('scoped staff full questions allow practice even when all-target edit/revie
   const resolver = h.mount('TeachingTestResolver', props(live.repository)); await resolver.flush()
   assert.equal(currentSession(resolver).props.initialDetail.practice, true)
   assert.deepEqual(live.calls.detail, []); assert.deepEqual(live.calls.mutate, [])
+  resolver.unmount()
+})
+
+test('managed exam students see the launch button before native-only detail is requested', async () => {
+  const source = definition({ can_edit: false, can_review: false, questions: [], testing_mode: 'exam', exam_launch: 'managed' })
+  const live = boundary(source, { detail: async () => assert.fail('Native-only detail must wait for SEB'), mutate: async () => assert.fail('Launch cannot start an attempt') }), h = harness()
+  const resolver = h.mount('TeachingTestResolver', { ...props(live.repository), userId: 'synthetic-student' }); await resolver.flush()
+  const launch = find(resolver, node => node.type === 'TeachingSebLaunch')
+  assert.equal(launch.props.testId, source.id)
+  assert.equal(launch.props.groupId, 'synthetic-group')
+  assert.equal(live.calls.detail.length, 0)
+  assert.equal(live.calls.mutate.length, 0)
   resolver.unmount()
 })
 

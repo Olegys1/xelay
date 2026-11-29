@@ -7,7 +7,7 @@ export function TeachingTestIntegritySettings({ test, onChange, disabled }: {
 }) {
   const exam = test.testing_mode === 'exam'
   const strictRules = {
-    require_access_code: true, restrict_tab_switch: true, discourage_capture: true,
+    restrict_tab_switch: true, discourage_capture: true,
     restrict_copy: true, shuffle_questions: true, shuffle_answers: true,
     allow_skip: false, allow_return: false, allow_external_links: false,
   }
@@ -16,6 +16,7 @@ export function TeachingTestIntegritySettings({ test, onChange, disabled }: {
     <label className="grid gap-1 text-sm">Режим проходження
       <select className="teaching-input" value={test.testing_mode || 'standard'} onChange={event => onChange({
         testing_mode: event.target.value as 'standard' | 'exam',
+        exam_launch: test.exam_launch || 'managed',
         ...(event.target.value === 'exam' ? strictRules : {}),
       })}>
         <option value="standard">Звичайний · комп’ютер або телефон</option>
@@ -23,22 +24,18 @@ export function TeachingTestIntegritySettings({ test, onChange, disabled }: {
       </select>
     </label>
     {test.testing_mode === 'exam' && <div className="grid gap-2 text-sm">
-      <p>Студент відкриває Xelay у Safe Exam Browser для Windows з вашим файлом налаштувань. Увімкніть Send Browser Exam Key, забороніть перемикання застосунків, запис і демонстрацію екрана в конфігурації SEB та захистіть її паролем адміністратора.</p>
-      <label className="grid gap-1">Browser Exam Key
-        <textarea className="teaching-input" autoComplete="off" spellCheck={false}
-          value={test.exam_browser_keys?.join('\n') || ''}
-          placeholder={test.exam_configured ? 'Ключ уже збережено. Заповніть лише для заміни.' : 'Ключ із налаштувань SEB. Кожна версія браузера окремим рядком.'}
-          onChange={event => onChange({ exam_browser_keys: event.target.value.trim()
-            ? event.target.value.trim().split(/\s+/) : undefined })} />
-      </label>
-      <p>Перевірка браузера виконується при кожній дії. Перед іспитом перевірте вашу конфігурацію на окремому пробному тесті.</p>
+      {test.exam_launch !== 'manual' && <><p>Студент натискає «Відкрити у Safe Exam Browser». Xelay готує налаштування та переносить підтверджений вхід до цього тесту.</p>
+      <label className="grid gap-1">Вихід із SEB<select className="teaching-input" value={test.exam_exit_policy || 'after_submit'} onChange={event => onChange({ exam_exit_policy: event.target.value as 'after_submit' | 'teacher_code' })}>
+        <option value="after_submit">Самостійно після здачі роботи</option><option value="teacher_code">Тільки за кодом викладача</option></select></label>
+      <p className="text-xs text-muted-foreground">Код виходу створюється автоматично. Після збереження тесту відкрийте «Коди тесту». Він також дозволить допомогти студенту в разі збою інтернету.</p></>}
+      {test.exam_launch === 'manual' && <details><summary>Попередні налаштування SEB</summary><label className="grid gap-1">Browser Exam Key<textarea className="teaching-input" value={test.exam_browser_keys?.join('\n') || ''} placeholder="Збережений ключ не показується" onChange={event => onChange({ exam_browser_keys: event.target.value.trim() ? event.target.value.trim().split(/\s+/) : undefined })} /></label><button type="button" className="teaching-button" onClick={() => onChange({ exam_launch: 'managed' })}>Перейти на автоматичний запуск</button></details>}
     </div>}
     {!exam && <button type="button" className="teaching-button" onClick={() => onChange(strictRules)}>Увімкнути суворі правила</button>}
     {exam && <p>В екзаменаційному режимі суворі правила обов’язкові. Для гнучких налаштувань виберіть звичайний режим.</p>}
     <p className="text-xs text-muted-foreground">Код входу, здача при виході, перемішування запитань і відповідей, водяна позначка та послідовне проходження без повернення. Перевірте умови перед публікацією.</p>
     <label className="flex items-start gap-2 text-sm">
-      <input className="mt-1" type="checkbox" disabled={exam} checked={Boolean(test.require_access_code)} onChange={event => onChange({ require_access_code: event.target.checked })} />
-      <span><strong>Вхід за кодом викладача</strong><span className="block text-xs text-muted-foreground">Після збереження відкрийте «Код доступу» у списку тестів. Код потрібен для початку спроби.</span></span>
+      <input className="mt-1" type="checkbox" checked={Boolean(test.require_access_code)} onChange={event => onChange({ require_access_code: event.target.checked })} />
+      <span><strong>Вхід за кодом викладача</strong><span className="block text-xs text-muted-foreground">Необов’язково. Після збереження відкрийте коди у списку тестів. Цей код потрібен лише для початку спроби.</span></span>
     </label>
     <label className="flex items-start gap-2 text-sm">
       <input className="mt-1" type="checkbox" disabled={exam} checked={Boolean(test.restrict_tab_switch)} onChange={event => onChange({ restrict_tab_switch: event.target.checked })} />

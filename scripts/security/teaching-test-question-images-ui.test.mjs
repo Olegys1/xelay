@@ -21,6 +21,7 @@ function importComponent(path, dependencies, globals = {}) {
 }
 
 const imageLib = importComponent('../../src/lib/teachingTestQuestionImages.ts', {
+  './teachingSeb': { teachingSebRequest(){assert.fail('No managed exam endpoint in image-editor tests')} },
   './supabase': {}, './teachingExam': { teachingExamRequest(){assert.fail('No live exam endpoint in image-editor tests')} },
 })
 const jsx = (type, props) => ({ type, props })

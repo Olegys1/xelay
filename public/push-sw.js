@@ -21,7 +21,7 @@ function previewAssetPath(pathname) {
 function approvedNavigation(url) {
   if (url.origin !== self.location.origin) return false
   if ([...url.searchParams.keys()].some((key) => /^(?:code|state|error|token|access_token|refresh_token|xelay_oauth|attempt)$/i.test(key))) return false
-  return url.pathname === '/' || url.pathname === '/offline' || url.pathname === '/groups' || url.pathname === '/teaching'
+  return url.pathname === '/' || url.pathname === '/offline' || url.pathname === '/groups' || url.pathname === '/teaching' || url.pathname === '/exam'
     || (LOCAL_PREVIEW && url.pathname === '/.offline-study-preview.local/index.html')
     || /^\/groups\/[0-9a-f-]{36}\/?$/i.test(url.pathname)
 }
@@ -211,7 +211,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && approvedNavigation(url)) {
     event.respondWith((async () => {
       const offlineDestination = url.pathname === '/teaching' ? '/offline?view=teaching' : '/offline'
-      const offlineResponse = (fallback) => url.pathname === '/offline'
+      const offlineResponse = (fallback) => url.pathname === '/offline' || url.pathname === '/exam'
         ? fallback : Response.redirect(new URL(offlineDestination, self.location.origin).href, 302)
       const aborter = new AbortController()
       const timer = setTimeout(() => aborter.abort(), 5000)

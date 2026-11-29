@@ -129,14 +129,15 @@ async function finishGoogleCallback(): Promise<string> {
     if (result.error || !result.data.session) throw new Error('GOOGLE_ATTEMPT_EXPIRED')
     const session = result.data.session
     // Ask Auth for the verified identity; editable profile metadata grants no
-    // access or teacher status. Supabase performs same-email identity linking.
+    // access or teacher status. Auth returns identities already linked to this
+    // user; their email can differ after the profile moves to a corporate email.
     const verified = await supabase.auth.getUser(session.access_token)
     if (verified.error || verified.data.user?.id !== session.user.id
       || !verified.data.user.email || !verified.data.user.email_confirmed_at
       || !verified.data.user.identities?.some((identity) => identity.provider === 'google'
         && identity.identity_data?.email_verified === true
         && typeof identity.identity_data.email === 'string'
-        && identity.identity_data.email.trim().toLowerCase() === verified.data.user?.email?.trim().toLowerCase())) throw new Error('GOOGLE_IDENTITY_UNVERIFIED')
+        && identity.identity_data.email.trim().length > 0)) throw new Error('GOOGLE_IDENTITY_UNVERIFIED')
     const current = await supabase.auth.getSession()
     if (current.error || current.data.session && current.data.session.user.id !== session.user.id) throw new Error('GOOGLE_SESSION_CHANGED')
     const accepted = await supabase.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token })

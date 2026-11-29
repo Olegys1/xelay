@@ -1,3 +1,4 @@
+import { TeachingSebLaunch } from './TeachingSebLaunch'
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, ClipboardCheck, Clock3, GripVertical, LockKeyhole, Maximize, Play, RefreshCw, Send, Trophy, Undo2 } from 'lucide-react'
 import { studentTestCanArchive, studentTestIsArchived, studentTestArchiveError } from '../../lib/studentTestArchive'
@@ -137,6 +138,7 @@ function TeachingTestResolver({ repository, testId, groupId, userId, qa = false,
   const [resolved, setResolved] = useState<{ repository: TeachingTestSessionRepository; detail: TeachingTestDetail; source: TeachingTest } | null>(null)
   const [error, setError] = useState(''), [generation, setGeneration] = useState(0)
   const [reload, setReload] = useState(0)
+  const [managedLaunch, setManagedLaunch] = useState(false)
   useEffect(() => {
     if (resolved) return
     const online = () => setReload(value => value + 1)
@@ -145,7 +147,7 @@ function TeachingTestResolver({ repository, testId, groupId, userId, qa = false,
   }, [resolved])
   useEffect(() => {
     let active = true
-    setResolved(null); setError('')
+    setResolved(null); setManagedLaunch(false); setError('')
     void (async () => {
       if (qa) {
         const qaStudent = repository.qaStudent
@@ -181,6 +183,10 @@ function TeachingTestResolver({ repository, testId, groupId, userId, qa = false,
       if (!source) throw new Error('TEST_FORBIDDEN')
       const staff = isStaff(source)
       if (staff && !userId) throw new Error('TEST_FORBIDDEN')
+      if (!staff && source.testing_mode === 'exam' && source.exam_launch === 'managed' && source.my_attempt?.status !== 'submitted') {
+        if (active) setManagedLaunch(true)
+        return
+      }
       const selected = staff ? createTeachingTestPracticeRepository(source, userId!, groupId) : repository
       const detail = await selected.detail(staff ? source.id : testId)
       if (!staff && (familyId(detail.test) !== familyId(source) || detail.test.can_edit || detail.test.can_review)) throw new Error('TEST_FORBIDDEN')
@@ -193,6 +199,7 @@ function TeachingTestResolver({ repository, testId, groupId, userId, qa = false,
     clearTeachingTestPractice(resolved.source, userId)
     setResolved(null); setGeneration(value => value + 1)
   }
+  if (managedLaunch) return <TeachingSebLaunch testId={testId} groupId={groupId} onClose={onClose} />
   if (!resolved) return <TeachingModal wide title="Тест" onClose={onClose}>{error ? <><div role="alert" className="teaching-error"><p>{error}</p><p>Для відновлення тесту потрібен зв’язок із сервером. Після його появи перевіримо доступ, таймер і правила виходу.</p><TeachingButton onClick={() => setReload(value => value + 1)}>Спробувати ще раз</TeachingButton></div>{userId && <TeachingAnswerRecovery copy={readTeachingTestAnswerOutbox(userId, testId)} onDiscard={() => { discardTeachingTestAnswerOutbox(userId, testId); setReload(value => value + 1) }} />}</> : <p role="status">Завантажуємо роботу…</p>}</TeachingModal>
   const session = <TeachingTestSession key={`${generation}:${resolved.detail.practice ? 'practice' : 'student'}`} repository={resolved.repository} initialDetail={resolved.detail} testId={resolved.detail.practice ? resolved.source.id : testId} groupId={groupId} userId={userId} qa={qa} onClose={onClose} onRestart={restart} />
   if (resolved.detail.practice || (resolved.detail.attempt && resolved.detail.attempt.status !== 'in_progress')) return session
@@ -647,7 +654,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
         {detail?.attempt_history && detail.attempt_history.some(previous => previous.id !== attempt.id) && <details className="teaching-test-section"><summary>Історія ваших спроб</summary>{detail.attempt_history.filter(previous => previous.id !== attempt.id).map((previous, index) => <article className="teaching-card" key={previous.id}><strong>Спроба №{previous.retake_number || previous.attempt_number || index + 1}</strong><p>{previous.variant_title ? `Варіант ${previous.variant_number || ''} · ${previous.variant_title}` : 'Варіант за умовами викладача'}</p><p>{previous.status === 'submitted' ? `Здано ${teachingDate(previous.submitted_at, true)}` : 'Спробу розпочато'}</p><p>{previous.grade_published_at ? previous.published_absent ? 'Опубліковано «Н»' : `Опублікований результат цієї спроби: ${previous.published_score ?? '—'} із ${test.max_points}` : 'Результат цієї спроби ще не опубліковано'}</p></article>)}</details>}
         {attempt.published_rubrics?.map(mark => <section key={mark.question_id} className="teaching-test-section"><h4>{mark.text}</h4><TeachingRubricAssessment rubric={mark.rubric} value={mark.levels} maximum={mark.maximum} disabled /></section>)}
         {practice && attempt.requires_manual_review && <p className="teaching-note">У тесті є відкриті відповіді. Їхні бали не включені в автоматичний результат: такі відповіді потребують перевірки викладачем.</p>}
-        <div className="teaching-test-actions">{practice && <TeachingButton primary onClick={onRestart}><RefreshCw size={16} />Пройти ще раз</TeachingButton>}<TeachingButton primary={!practice} onClick={onClose}>{practice ? 'Закрити' : 'Повернутися до групи'}<ArrowRight size={16} /></TeachingButton></div>
+        <div className="teaching-test-actions">{practice && <TeachingButton primary onClick={onRestart}><RefreshCw size={16} />Пройти ще раз</TeachingButton>}<TeachingButton primary={!practice} onClick={onClose}>{practice ? 'Закрити' : typeof window !== 'undefined' && window.location?.pathname === '/exam' ? 'Завершити роботу' : 'Повернутися до групи'}<ArrowRight size={16} /></TeachingButton></div>
       </section> : test && attempt && question ? <>
         <header className="teaching-test-screen-header">
           <div className="teaching-test-clockbar">
@@ -772,4 +779,11 @@ function QuestionAnswer({ question, answer, disabled, allowExternalLinks, onChan
     <button type="button" className="teaching-test-answer-hit" aria-label={option.text} aria-pressed={selected === option.id} disabled={disabled} onClick={() => setSelected(current => current === option.id ? '' : option.id)} />
   </div>
   return <><p className="mb-3 text-xs text-muted-foreground">Перетягніть елемент у категорію. На телефоні натисніть на елемент, потім на назву категорії.</p><div className="teaching-test-chip-list">{question.options.filter(option => !placements[option.id]).map(chip)}</div>{selected && placements[selected] && <TeachingButton disabled={disabled} onClick={() => { const next = { ...placements }; delete next[selected]; onChange(next); setSelected('') }}><Undo2 size={14} />Повернути вибраний елемент</TeachingButton>}<div className="teaching-test-buckets">{question.buckets.map(bucket => <section className="teaching-test-bucket" key={bucket.id} onDragOver={event => { if (!disabled) event.preventDefault() }} onDrop={event => { event.preventDefault(); if (dragged) place(dragged, bucket.id) }}><h4><button type="button" className="w-full rounded-md py-2 text-left" disabled={disabled || !selected} onClick={() => place(selected, bucket.id)} aria-label={`Розмістити вибраний елемент у категорії ${bucket.text}`}>{bucket.text}{selected && <span className="ml-2 text-xs text-primary">Розмістити сюди</span>}</button></h4><div className="teaching-test-chip-list">{question.options.filter(option => placements[option.id] === bucket.id).map(chip)}</div></section>)}</div></>
+}
+
+export function TeachingScopedTestRunner(props: { repository: TeachingTestSessionRepository; initialDetail: TeachingTestDetail; testId: string; groupId: string; userId: string; onClose: () => void }) {
+  const [detail, setDetail] = useState(props.initialDetail)
+  return <TeachingTestSingleTab scope={props.userId + ':' + props.testId} onClose={props.onClose} onAcquired={async () => { setDetail(await props.repository.detail(props.testId)) }}>
+    <TeachingTestSession {...props} initialDetail={detail} onRestart={() => {}} />
+  </TeachingTestSingleTab>
 }
