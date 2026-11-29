@@ -253,6 +253,8 @@ export async function createBrowserBundle({
       .filter((url) => url !== urlFor(entryOut))
       .map((url) => '<link rel="modulepreload" crossorigin href="' + url + '">')
       .join('\n')
+    // Cache the exam shell for refresh during outages, without preloading it on other pages.
+    for (const key of Object.keys(outputs)) if (outputs[key].entryPoint?.replaceAll('\\', '/').endsWith('/TeachingSebPage.tsx')) includeStatic(key)
     for (const key of Object.keys(outputs)) if (/\.(?:woff2?|css)$/i.test(key)) shellUrls.add(urlFor(key))
     const html = template
       .replace(entryScript, '<script type="module" crossorigin src="' + urlFor(entryOut) + '"></script>')

@@ -39,7 +39,7 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
       shuffle_questions: retakeFrom.shuffle_questions, shuffle_answers: retakeFrom.shuffle_answers, draw_count: retakeFrom.draw_count,
       require_access_code: retakeFrom.require_access_code, restrict_tab_switch: retakeFrom.restrict_tab_switch,
       discourage_capture: retakeFrom.discourage_capture, allow_external_links: retakeFrom.allow_external_links,
-      testing_mode: retakeFrom.testing_mode, exam_configured: retakeFrom.exam_configured }
+      testing_mode: retakeFrom.testing_mode, exam_launch: retakeFrom.exam_launch, exam_exit_policy: retakeFrom.exam_exit_policy, exam_configured: retakeFrom.exam_configured }
   })
   const [opensAt, setOpensAt] = useState(retakeFrom ? '' : localDeadline(test.opens_at)), [closesAt, setClosesAt] = useState(retakeFrom ? '' : localDeadline(test.closes_at))
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmPublish, setConfirmPublish] = useState(false)

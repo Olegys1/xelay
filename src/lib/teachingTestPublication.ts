@@ -7,7 +7,7 @@ const definitionFields = [
   'bonus_percent', 'bonus_points', 'targets', 'questions', 'shuffle_questions',
   'shuffle_answers', 'draw_count', 'overrides', 'require_access_code',
   'restrict_tab_switch', 'discourage_capture', 'allow_external_links',
-  'variants', 'base_variant_title', 'testing_mode', 'exam_browser_keys',
+  'variants', 'base_variant_title', 'testing_mode', 'exam_browser_keys', 'exam_launch', 'exam_exit_policy',
 ] as const
 
 // Only authored configuration belongs in a draft. Staff receipts, other

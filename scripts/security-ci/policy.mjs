@@ -1,5 +1,12 @@
 // Keep additions explicit: a busy local checkout can contain unrelated untracked tests.
 export const TASK_FILES = Object.freeze([
+  'api/teaching-seb.ts', 'server/teachingSeb.ts', 'server/teachingSebHandler.ts',
+  'src/lib/teachingSeb.ts', 'src/pages/TeachingSebPage.tsx',
+  'src/components/teaching/TeachingSebLaunch.tsx', 'src/components/teaching/TeachingSebExitCode.tsx',
+  'supabase/migrations/20261129132224_teaching_managed_seb_launch.sql',
+  'scripts/security/teaching-managed-seb-fixture.mjs', 'scripts/security/teaching-managed-seb.test.mjs',
+  'scripts/preview-managed-seb.mjs', 'scripts/preview-managed-seb-interactive.mjs',
+  'scripts/fixtures/managed-seb-interactive.tsx', 'docs/teaching-seb-managed.md',
   'api/teaching-exam.ts', 'server/teachingExam.ts',
   'src/lib/teachingExam.ts', 'src/lib/teachingTestDevice.ts',
   'supabase/migrations/20261128214811_teaching_attempt_device_and_exam.sql',
@@ -835,6 +842,7 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'scripts/security/teaching-managed-seb.test.mjs',
   'tests/teaching-exam-envelope.test.mjs', 'tests/teaching-test-device-database.test.mjs',
   'tests/student-plus-access-database.test.mjs',
   'tests/teacher-reminder-suggestions.test.mjs',

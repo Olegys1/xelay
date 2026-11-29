@@ -451,7 +451,7 @@ test('Auth provider rejects stale session refresh after account switch or unmoun
   }
 })
 
-function googleCallbackFixture({ currentId = null, identityId = accessUser.id, emailVerified = true, attemptValid = true } = {}) {
+function googleCallbackFixture({ currentId = null, identityId = accessUser.id, emailVerified = true, googleEmail = accessUser.email, attemptValid = true } = {}) {
   const storage = memoryStorage(), calls = []
   const nonce = '11111111-1111-4111-8111-111111111111'
   const location = new URL(`https://www.xelay.ink/auth/callback?xelay_oauth=google&attempt=${nonce}&code=synthetic-code`)
@@ -460,7 +460,7 @@ function googleCallbackFixture({ currentId = null, identityId = accessUser.id, e
   storage.setItem('xelay-google-pkce-v1-code-verifier', 'synthetic-verifier')
   const session = { user: accessUser, access_token: 'synthetic-access', refresh_token: 'synthetic-refresh' }
   const supabase = { auth: {
-    getUser: async () => { calls.push(['identity']); return { data: { user: { ...accessUser, id: identityId, identities: [{ provider: 'google', identity_data: { email_verified: emailVerified, email: accessUser.email } }] } }, error: null } },
+    getUser: async () => { calls.push(['identity']); return { data: { user: { ...accessUser, id: identityId, identities: [{ provider: 'google', identity_data: { email_verified: emailVerified, email: googleEmail } }] } }, error: null } },
     getSession: async () => { calls.push(['current']); return { data: { session: currentId ? { user: { id: currentId } } : null }, error: null } },
     setSession: async () => { calls.push(['apply']); return { data: { user: accessUser, session }, error: null } },
   } }
@@ -486,8 +486,14 @@ test('Google callback scrubs on capture, verifies identity and exchanges/applies
   assert.equal(fx.storage.values.size, 0)
 })
 
+test('Google callback keeps an already linked verified identity after a profile email change', async () => {
+  const fx = googleCallbackFixture({ googleEmail: 'previous-google@example.test' })
+  assert.equal(await fx.exports.acceptGoogleCallback(), accessUser.id)
+  assert.equal(fx.calls.filter(([name]) => name === 'apply').length, 1)
+})
+
 test('Google callback rejects expired attempts, unverified/mismatched identities and different active accounts before session writes', async () => {
-  for (const options of [{ attemptValid: false }, { emailVerified: false }, { identityId: 'another-identity' }, { currentId: existingUser.id }]) {
+  for (const options of [{ attemptValid: false }, { emailVerified: false }, { emailVerified: false, googleEmail: 'previous-google@example.test' }, { googleEmail: '' }, { identityId: 'another-identity' }, { currentId: existingUser.id }]) {
     const fx = googleCallbackFixture(options)
     await assert.rejects(fx.exports.acceptGoogleCallback)
     assert.equal(fx.calls.filter(([name]) => name === 'apply').length, 0)

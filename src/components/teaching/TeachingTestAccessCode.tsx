@@ -1,3 +1,4 @@
+import { TeachingSebExitCode } from './TeachingSebExitCode'
 import { useEffect, useRef, useState } from 'react'
 import { KeyRound, RefreshCw } from 'lucide-react'
 import { teachingTestError, type TeachingTest, type TeachingTestAccessCode, type TeachingTestDetail, type TeachingTestRepository } from '../../lib/teachingTests'
@@ -7,10 +8,11 @@ type AccessCodeView = {
   code?: TeachingTestAccessCode
   status: TeachingTest['status']
   required: boolean
+  managed: boolean
 }
 
 function codeView(result: TeachingTestDetail): AccessCodeView {
-  return { code: result.access_code, status: result.test.status, required: result.test.require_access_code === true }
+  return { code: result.access_code, status: result.test.status, required: result.test.require_access_code === true, managed: result.test.testing_mode === 'exam' && result.test.exam_launch === 'managed' }
 }
 
 export function TeachingTestAccessCodeDialog({ repository, testId, userId, onClose }: {
@@ -67,7 +69,7 @@ export function TeachingTestAccessCodeDialog({ repository, testId, userId, onClo
     }
   }
 
-  return <TeachingModal guide={{ topic: 'test-admission', step: 'code', label: 'Код доступу' }} title="Код доступу" onClose={onClose} busy={busy}>
+  return <TeachingModal guide={{ topic: 'test-admission', step: 'code', label: 'Код доступу' }} title="Коди тесту" onClose={onClose} busy={busy}>
     <p className="text-sm text-muted-foreground" data-teaching-guide="test-access-code">{view?.status === 'closed'
       ? 'Тест закрито. Для нової спроби підготуйте перездачу.'
       : 'Повідомте чинний код студентам, які мають почати тест. Для спроб, що вже тривають, код повторно вводити не потрібно.'}</p>
@@ -81,6 +83,7 @@ export function TeachingTestAccessCodeDialog({ repository, testId, userId, onClo
     </div>}
     {busy && <p role="status" className="mt-3 text-sm text-muted-foreground">Оновлюємо дані…</p>}
     {confirmRotate && !busy && !error && <p role="status" className="mt-4 text-sm">Після оновлення попередній код одразу втратить чинність.</p>}
+    {view?.managed && <TeachingSebExitCode testId={testId} />}
     <div className="teaching-test-actions">
       {error && <TeachingButton disabled={busy} onClick={() => { setConfirmRotate(false); setRevision(value => value + 1) }}><RefreshCw size={15} />Перевірити чинний код</TeachingButton>}
       {canRotate && <TeachingButton primary disabled={busy} onClick={() => code?.current && !confirmRotate ? setConfirmRotate(true) : void rotate()}><KeyRound size={15} />{!code?.current ? 'Створити код' : confirmRotate ? 'Підтвердити оновлення' : 'Оновити код'}</TeachingButton>}
