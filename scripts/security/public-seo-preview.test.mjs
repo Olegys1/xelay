@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSeoPreviewHandler, SEO_PREVIEW_QUESTION, matchPreviewSource } from '../preview-public-seo.mjs'
+import { seoStaticDocuments } from '../publicSeoHtml.ts'
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'xelay-seo-preview-'))
@@ -58,6 +59,32 @@ test('local preview serves actual static rewrites, HEAD and real missing paths w
     const redirected = await request(f.handler, '/students/')
     assert.equal(redirected.status, 308); assert.equal(redirected.headers.get('location'), '/students')
   } finally { await f.dispose() }
+})
+
+test('production exam entry serves its generated app document on first load and refresh', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'xelay-exam-route-'))
+  try {
+    await mkdir(join(directory, 'seo'))
+    const template = '<html><head><title>Xelay</title></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>'
+    const documents = seoStaticDocuments(template)
+    const exam = documents.get('seo/exam.html')
+    assert.ok(exam, 'the real build must produce an exam entry document')
+    await writeFile(join(directory, 'seo/exam.html'), exam)
+    await writeFile(join(directory, '404.html'), documents.get('404.html'))
+    const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'))
+    const handler = createSeoPreviewHandler({ directory, config })
+    for (const method of ['GET', 'GET', 'HEAD']) {
+      const response = await request(handler, '/exam', { method })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get('x-robots-tag'), /noindex/)
+      if (method === 'GET') {
+        assert.match(response.body, /src="\/assets\/app.js"/)
+        assert.match(response.body, /Екзамен/)
+        assert.doesNotMatch(response.body, /Сторінку не знайдено/)
+      }
+    }
+    assert.equal((await request(handler, '/exam/not-a-page')).status, 404)
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
 test('legacy category redirects require their matching query condition and leave plain routes alone', async () => {
