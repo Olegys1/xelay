@@ -49,6 +49,7 @@ function fixture(component,properties={},options={}){
     './TeachingTestContent':{TeachingTestContent:'TeachingTestContent'},
     './TeachingTestExitGuard':{TeachingTestExitGuard:'TeachingTestExitGuard'},
     './TeachingTestSingleTab':{TeachingTestSingleTab:'TeachingTestSingleTab'},
+    './TeachingSebLaunch':{TeachingSebLaunch:'TeachingSebLaunch'},
     './useTeachingTestTabGuard':{useTeachingTestTabGuard:()=>({pendingCount:0,hasPending:()=>false})},
     './teaching-tests.css':{},'./teaching-assessment-phase1.css':{},
   }
