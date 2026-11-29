@@ -149,6 +149,10 @@
       "destination": "/seo/teaching.html"
     },
     {
+      "source": "/exam",
+      "destination": "/seo/exam.html"
+    },
+    {
       "source": "/business",
       "destination": "/seo/business.html"
     },
@@ -371,7 +375,7 @@
       ]
     },
     {
-      "source": "/(profile|messages|search|news|admin|dean|groups|organizer|learning|teaching|business|auth|reset-password|offline|halloween|winter|user)(.*)",
+      "source": "/(profile|messages|search|news|admin|dean|groups|organizer|learning|teaching|exam|business|auth|reset-password|offline|halloween|winter|user)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
