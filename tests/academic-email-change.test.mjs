@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { requestAcademicEmailChange } from '../src/lib/academicEmailChange.ts'
+import { readAcademicEmailState, requestAcademicEmailChange } from '../src/lib/academicEmailChange.ts'
 
 function fixture() {
   let account='a', active=true, verified='a', mutationError=null
@@ -31,4 +31,26 @@ test('a late sign-in cannot redirect a mutation to a different user',async()=>{
 })
 test('Auth rejection is not treated as a completed change',async()=>{
   const f=fixture();f.fail();await assert.rejects(f.request(),e=>e.code==='email_exists')
+})
+
+test('email status reads the server rather than stale session email and preserves pending changes',async()=>{
+  let user={id:'a',email:'old@example.test',new_email:'new@knu.ua',email_confirmed_at:'2026-11-01'}
+  const client={auth:{
+    getSession:async()=>({data:{session:{user:{id:'a',email:'stale@example.test'}}},error:null}),
+    getUser:async()=>({data:{user},error:null}),
+  }}
+  assert.deepEqual(await readAcademicEmailState(client,'a'),{email:'old@example.test',pendingEmail:'new@knu.ua'})
+  user={...user,email:'new@knu.ua',new_email:''}
+  assert.deepEqual(await readAcademicEmailState(client,'a'),{email:'new@knu.ua',pendingEmail:''})
+})
+
+test('email status never reports success from cached data after a failed read, logout or account switch',async()=>{
+  for (const mode of ['outage','different-user','logout','switch']) {
+    let reads=0
+    const client={auth:{
+      getSession:async()=>({data:{session:++reads===2&&mode==='logout'?null:{user:{id:reads===2&&mode==='switch'?'b':'a'}}},error:null}),
+      getUser:async()=>({data:{user:mode==='outage'?null:{id:mode==='different-user'?'b':'a',email:'new@knu.ua',email_confirmed_at:'2026-11-01'}},error:mode==='outage'?new Error('offline'):null}),
+    }}
+    await assert.rejects(readAcademicEmailState(client,'a'),/SESSION_CHANGED|offline/)
+  }
 })
