@@ -22,6 +22,9 @@ function load(source, imports, globals = {}) {
   return module.exports
 }
 const groupDirectory = load(await read('src/lib/teachingGroupDirectory.ts'), {})
+const academicEmailChange = load(await read('src/lib/academicEmailChange.ts'), {
+  './academicEmail.ts': load(await read('src/lib/academicEmail.ts'), {}),
+})
 const groupVisibility = load(await read('src/lib/studyGroupVisibility.ts'), {})
 const homeNavigation = load(await read('src/lib/teachingHomeNavigation.ts'), {})
 const readRepository = load(await read('src/lib/teachingReadRepository.ts'), {})
@@ -67,14 +70,21 @@ function runner() {
 
 function callbackFixture({ accountType, verified = false } = {}) {
   const run = runner(), refreshes = []
+  const identity = { id: 'confirmed-account', email: 'student@knu.ua', email_confirmed_at: '2026-11-30T00:00:00Z' }
+  let authUser = accountType ? { ...identity, user_metadata: { account_type: accountType } } : null
+  const supabase = { auth: {
+    getSession: async () => ({ data: { session: authUser ? { user: authUser } : null }, error: null }),
+    getUser: async () => ({ data: { user: authUser }, error: null }),
+  } }
   const api = load(callbackSource, { react: run.react, 'react/jsx-runtime': runtime, '@tanstack/react-router': { Link: 'Link' }, 'lucide-react': icons,
-    '../context/AuthContext': { useAuth: () => ({ authUser: accountType ? { user_metadata: { account_type: accountType } } : null, xelayUser: accountType ? { accountType, isTeacher: verified } : null, refreshUser: async () => refreshes.push(true) }) },
+    '../context/AuthContext': { useAuth: () => ({ authUser, xelayUser: accountType ? { accountType, isTeacher: verified } : null, refreshUser: async () => refreshes.push(true) }) },
     '../lib/authEmail': { initialAuthEmailLink: { isConfirmation: true, hasError: false } }, '../lib/authRegistration': { registrationUsernameNotice: () => null },
-    '../lib/authGoogle': { initialGoogleCallback: { active: false } }, '../components/GoogleRegistrationGate': { GoogleRegistrationGate: 'GoogleRegistrationGate' }, '../lib/supabase': { supabase: {} },
+    '../lib/authGoogle': { initialGoogleCallback: { active: false } }, '../components/GoogleRegistrationGate': { GoogleRegistrationGate: 'GoogleRegistrationGate' }, '../lib/supabase': { supabase },
+    '../lib/academicEmailChange': academicEmailChange,
     '../components/EmailLinkConfirmation': { EmailLinkConfirmation: 'EmailLinkConfirmation' }, '../components/AuthModal': { AuthModal: 'AuthModal' },
   })
   run.start(() => { const route = api.AuthCallbackPage(); return typeof route.type === 'function' ? route.type(route.props) : route })
-  return { ...run, refreshes, async confirm(type) { await nodes(run.tree).find(node => node.type === 'EmailLinkConfirmation').props.onAccepted({ user: { user_metadata: { account_type: type } } }); run.render() },
+  return { ...run, refreshes, async confirm(type) { authUser = { ...identity, user_metadata: { account_type: type } }; await nodes(run.tree).find(node => node.type === 'EmailLinkConfirmation').props.onAccepted({ user: authUser }); run.render() },
     get tree() { return run.tree },
   }
 }
