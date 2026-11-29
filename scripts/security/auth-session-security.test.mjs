@@ -233,6 +233,48 @@ test('confirmation component inspects identity on mount and accepts only after c
   runner.unmount()
 })
 
+test('email callback shows pending server state, completed address, and read failures without false success', async () => {
+  for (const mode of ['pending', 'complete', 'offline', 'switched']) {
+    const runner = hookRunner()
+    let account = accessUser
+    const Confirmation = () => null
+    const { AuthCallbackPage } = execute(await source('src/pages/AuthCallbackPage.tsx'), {
+      react: runner.react, 'react/jsx-runtime': runner.runtime,
+      '@tanstack/react-router': { Link: 'a' },
+      'lucide-react': { CheckCircle2: 'ok', Loader2: 'loader', MailWarning: 'warning' },
+      '../context/AuthContext': { useAuth: () => ({ authUser: account, xelayUser: null, businessAccount: null, refreshUser: async () => { if (mode === 'switched') account = existingUser } }) },
+      '../lib/authEmail': { initialAuthEmailLink: { isConfirmation: true, isEmailChange: true, hasError: false } },
+      '../lib/authRegistration': { registrationUsernameNotice: () => null },
+      '../components/EmailLinkConfirmation': { EmailLinkConfirmation: Confirmation },
+      '../components/AuthModal': { AuthModal: 'auth-modal' },
+      '../lib/authGoogle': { initialGoogleCallback: { active: false } },
+      '../components/GoogleRegistrationGate': { GoogleRegistrationGate: 'gate' },
+      '../lib/supabase': { supabase: {} },
+      '../lib/academicEmailChange': { readAcademicEmailState: async () => {
+        if (mode === 'offline') throw Error('offline')
+        return mode === 'pending' ? { email: accessUser.email, pendingEmail: 'new@knu.ua' } : { email: 'new@knu.ua', pendingEmail: '' }
+      } },
+    })
+    const Component = AuthCallbackPage().type
+    const tree = runner.render(Component)
+    await nodes(tree).find(node => node.type === Confirmation).props.onAccepted({ user: accessUser })
+    const text = nodes(runner.render(Component)).filter(node => typeof node === 'string').join(' ')
+    if (mode === 'pending') {
+      assert.match(text, /Зміну пошти ще не завершено/)
+      assert.match(text, /new@knu.ua/)
+      assert.doesNotMatch(text, /Пошту підтверджено|Реєстрацію завершено/)
+    } else if (mode === 'complete') {
+      assert.match(text, /Поточна адреса для входу/)
+      assert.match(text, /new@knu.ua/)
+      assert.doesNotMatch(text, /Очікує підтвердження/)
+    } else {
+      assert.match(text, /Перевірте стан пошти у профілі/)
+      assert.doesNotMatch(text, /Пошту підтверджено|Посилання недійсне|new@knu.ua/)
+    }
+    runner.unmount()
+  }
+})
+
 test('recovery marker requires matching user/session, expires in 20 minutes and rejects future markers', async () => {
   const storage = memoryStorage()
   const code = await source('src/context/AuthContext.tsx')
