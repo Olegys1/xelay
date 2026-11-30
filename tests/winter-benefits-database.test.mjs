@@ -31,6 +31,10 @@ export async function winterBenefitsFixture() {
       // tests regardless of the wall clock. It is not a production grant operation.
       const schema = teacher ? 'xelay_teacher_private' : 'xelay_student_private', periods = teacher ? 'periods' : 'grant_periods'
       await f.db.query(`update ${schema}.${periods} p set valid_from='2026-11-01',valid_until='2027-03-15' from ${schema}.grants g where p.grant_id=g.id and g.order_id=$1`, [order.id])
+      // The legacy payment coverage is a separate, expired November term in
+      // this scenario. Pin it too: a December wall clock would otherwise make
+      // it overlap the simulated Dec 31 pause and correctly block that pause.
+      if (!teacher) await f.db.query("update public.participant_entitlements set valid_from='2026-11-01',valid_until='2026-12-01' where order_id=$1 and source='payment'", [order.id])
       return order
     }
     return { ...f, clock, call, claim, paid }
