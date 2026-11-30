@@ -28,6 +28,9 @@ import { useFacultyParliament } from '../hooks/useFacultyParliament'
 import { CategoryIcon } from './CategoryIcon'
 import { FacultyParliamentLink } from './FacultyParliamentLink'
 import { ThemeToggle } from './ThemeToggle'
+import { useTheme } from '../context/ThemeContext'
+import { wantsWinterTheme } from '../lib/dailyTheme'
+import './winter/winterDrawer.css'
 import { XelayLogo } from './XelayLogo'
 import { GroupQuickAccess } from './GroupQuickAccess'
 import { categoryLabel } from '../translations/categories'
@@ -42,7 +45,9 @@ interface BurgerMenuProps {
 
 
 export function BurgerMenu({ isOpen, onClose }: BurgerMenuProps) {
-  const { started: winterStarted } = useWinterCampaign()
+  const { started: winterStarted, decorationsAvailable } = useWinterCampaign()
+  const { preference } = useTheme()
+  const winterMenu = wantsWinterTheme(preference, decorationsAvailable)
   const menuRef = useRef<HTMLElement>(null)
   const { isAuthenticated, authUser, xelayUser } = useAuth()
   const parliament = useFacultyParliament(isOpen)
@@ -121,6 +126,7 @@ const handleCategoryNav = (cat: string) => {
       {/* Menu Panel */}
       <aside
         ref={menuRef}
+        data-winter-menu={winterMenu || undefined}
         tabIndex={-1}
         className="xelay-drawer fixed inset-y-0 left-0 z-50 w-80 bg-background border-r border-border flex flex-col overflow-y-auto outline-none"
         role="dialog"
@@ -171,6 +177,7 @@ const handleCategoryNav = (cat: string) => {
           userId={authUser.id} isTeacher={xelayUser.isTeacher || xelayUser.accountType === 'teacher'} onNavigate={handleNav} />}
 
         {/* Main nav items */}
+        {winterMenu && <div className="winter-menu-season"><Snowflake size={16} aria-hidden="true"/><span>Зима у Xelay</span><span aria-hidden="true">✦</span></div>}
         <nav className="py-4 px-6 flex flex-col gap-1">
           {mainMenuItems.map((item) => (
             <button

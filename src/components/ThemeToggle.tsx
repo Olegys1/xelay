@@ -18,9 +18,11 @@ export function HalloweenDecorativeMark({ className = '', size = 28, hat = true 
 }
 
 const themeOptions: { value: ThemePreference; title: string; description: string }[] = [
-  { value: 'auto', title: 'Автоматично', description: 'Світла з 07:00 до 19:00, потім темна. За часом пристрою.' },
+  { value: 'auto', title: 'Автоматично', description: 'Зимова у свята. Світла з 07:00 до 19:00, потім темна.' },
+  { value: 'winter-light', title: 'Зимовий ранок', description: 'Світла тема зі снігом і святковими деталями' },
+  { value: 'winter-dark', title: 'Зимова ніч', description: 'Темна тема зі снігом і теплими вогниками' },
   { value: 'light', title: 'Світла', description: 'Звичний світлий Xelay' },
-  { value: 'dark', title: 'Темна', description: 'Спокійна вечірня палітра' },
+  { value: 'dark', title: 'Звичайна темна', description: 'Без зимового оформлення' },
   { value: 'halloween', title: 'Гарбузовий вечір', description: 'Тепло, магія і трішки осені' },
 ]
 

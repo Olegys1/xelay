@@ -1,0 +1,8 @@
+.xelay-drawer[data-winter-menu]{--background:205 70% 97%;--foreground:212 48% 22%;--muted:205 55% 91%;--muted-foreground:211 27% 37%;--border:204 40% 82%;--primary:350 74% 39%;background:radial-gradient(ellipse at 0 0,#fff 0,transparent 55%),linear-gradient(145deg,#e6f5ff,#f9fcff 55%,#e0eff5);box-shadow:15px 0 70px #13344930;color:hsl(var(--foreground))}
+.dark .xelay-drawer[data-winter-menu]{--background:213 44% 18%;--foreground:202 65% 94%;--muted:212 35% 27%;--muted-foreground:204 35% 78%;--border:209 27% 40%;--primary:350 100% 84%;background:radial-gradient(ellipse at 0 0,#47758d55,transparent 55%),linear-gradient(145deg,#18344b,#14293c 65%,#254154)}
+.winter-menu-season{display:flex;align-items:center;gap:10px;margin:18px 24px 0;padding:14px 16px;border:1px solid hsl(var(--border));border-radius:14px;background:linear-gradient(110deg,#ffffff38,#c5e6f322);font-size:12px;letter-spacing:.04em;color:hsl(var(--foreground));box-shadow:inset 0 2px 0 #ffffff80}
+.winter-menu-season>span:last-child{margin-left:auto;color:#c78e47;font-size:20px}
+.xelay-drawer[data-winter-menu]>div:first-child{border-top:3px solid #d72c4c;background-image:radial-gradient(circle at 15% 0,#ffc96b55,transparent 30%),radial-gradient(circle at 80% 0,#b4e5ff55,transparent 35%)}
+.xelay-drawer[data-winter-menu] nav button{transition:background .2s,transform .2s}.xelay-drawer[data-winter-menu] nav button:hover{transform:translateX(3px)}
+.xelay-theme-swatch-winter-light{background:#e4f4ff;color:#a8163a}.xelay-theme-swatch-winter-dark{background:#18344b;color:#f8d6a4}
+@media(prefers-reduced-motion:reduce){.xelay-drawer[data-winter-menu] nav button{transition:none;transform:none!important}}

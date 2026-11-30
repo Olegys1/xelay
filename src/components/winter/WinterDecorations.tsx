@@ -2,6 +2,9 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'r
 import { Snowflake } from 'lucide-react'
 import { WINTER_EFFECTS_KEY, winterDecorationsAvailable, winterRouteAllowed } from '../../lib/winterCampaign'
 import { WinterAtmosphere } from './WinterAtmosphere'
+import { WinterExpress } from './WinterExpress'
+import { useTheme } from '../../context/ThemeContext'
+import { wantsWinterTheme } from '../../lib/dailyTheme'
 import './winter.css'
 import './winterHoliday.css'
 import './winterEnvironment.css'
@@ -30,9 +33,10 @@ export function WinterEffectsControl() {
 /** The caller supplies the current campaign time. This layer never grants access or rewards. */
 export function WinterDecorations({ now, pathname, blocked = false, preview = false }: { now: number; pathname: string; blocked?: boolean; preview?: boolean }) {
   const { enabled } = useWinterEffects()
+  const { preference } = useTheme()
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden)
   useEffect(() => { const update = () => setVisible(!document.hidden); document.addEventListener('visibilitychange', update); return () => document.removeEventListener('visibilitychange', update) }, [])
-  if (!enabled || blocked || !winterRouteAllowed(pathname) || !preview && !winterDecorationsAvailable(now)) return null
+  if (!enabled || blocked || !winterRouteAllowed(pathname) || !preview && !wantsWinterTheme(preference, winterDecorationsAvailable(now))) return null
   return <>
     <div className="winter-world" data-visible={visible} aria-hidden="true">
       <div className="winter-world-sky"/><div className="winter-world-light"/><div className="winter-world-rays"/>
@@ -43,6 +47,7 @@ export function WinterDecorations({ now, pathname, blocked = false, preview = fa
     </div>
     <div className="winter-decorations" data-visible={visible} aria-hidden="true">
       <WinterAtmosphere active={visible} layer="foreground"/>
+      {pathname === '/' && <WinterExpress active={visible}/>}
       <div className="winter-edge-frost"/><div className="winter-garland">{Array.from({ length: 17 }, (_, index) => <span key={index} style={{ '--winter-delay': `${index * .38}s`, '--winter-wire': `${Math.sin(index / 16 * Math.PI) * 13}px` } as CSSProperties}/>)}</div>
     </div>
   </>

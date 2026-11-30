@@ -28,7 +28,7 @@ test('the platform winter palette keeps reading text and primary actions above 4
     return .2126 * channel(0) + .7152 * channel(8) + .0722 * channel(4)
   }
   const palette = selector => Object.fromEntries(css.nodes.find(node => node.selector === selector).nodes.filter(node => node.type === 'decl').map(node => [node.prop, node.value]))
-  const light = palette(':root:has(.winter-decorations)'), dark = { ...light, ...palette(':root.dark:has(.winter-decorations)') }
+  const light = palette(':root:has(.winter-decorations, .winter-theme-skin)'), dark = { ...light, ...palette(':root.dark:has(.winter-decorations, .winter-theme-skin)') }
   for (const [theme, colours] of [['light', light], ['dark', dark]]) {
     const pairs = ['foreground', 'muted-foreground', 'primary-text'].flatMap(foreground => ['background', 'card', 'muted'].map(background => [foreground, background]))
     pairs.push(['primary-foreground', 'primary'])
@@ -91,7 +91,7 @@ test('decorations stay outside administrative, business and authentication route
   for (const path of ['/', '/learning', '/groups', '/teaching', '/winter', '/subscription']) assert.equal(model.winterRouteAllowed(path), true)
 })
 
-const componentFiles = ['src/components/winter/WinterTelegramPrize.tsx', 'src/components/winter/WinterBenefitsPanel.tsx', 'src/components/winter/WinterGiftArt.tsx', 'src/components/winter/WinterAtmosphere.tsx', 'src/components/winter/WinterHolidayArt.tsx', 'src/components/winter/WinterCalendarView.tsx', 'src/components/winter/WinterScratchCard.tsx', 'src/components/winter/WinterArt.tsx', 'src/components/winter/WinterDecorations.tsx', 'src/components/XelayMini.tsx', 'src/lib/winterCampaign.ts']
+const componentFiles = ['src/components/winter/WinterRailJourney.tsx', 'src/components/winter/WinterExpress.tsx', 'src/lib/dailyTheme.ts', 'src/lib/halloweenTheme.ts', 'src/components/winter/WinterTelegramPrize.tsx', 'src/components/winter/WinterBenefitsPanel.tsx', 'src/components/winter/WinterGiftArt.tsx', 'src/components/winter/WinterAtmosphere.tsx', 'src/components/winter/WinterHolidayArt.tsx', 'src/components/winter/WinterCalendarView.tsx', 'src/components/winter/WinterScratchCard.tsx', 'src/components/winter/WinterArt.tsx', 'src/components/winter/WinterDecorations.tsx', 'src/components/XelayMini.tsx', 'src/lib/winterCampaign.ts']
 const sources = Object.fromEntries(await Promise.all(componentFiles.map(async name => [name, await read(name)])))
 const loaded = new Map(), requirePackage = createRequire(import.meta.url)
 function component(name) {
@@ -102,6 +102,7 @@ function component(name) {
     module, exports: module.exports, console, performance,
     require(imported) {
       if (imported.endsWith('.css')) return {}
+      if (imported === '../../context/ThemeContext') return { useTheme: () => ({ preference: 'auto' }) }
       if (!imported.startsWith('.')) return requirePackage(imported)
       const source = path.posix.normalize(path.posix.join(path.posix.dirname(name), imported))
       return component(source + (source + '.tsx' in sources ? '.tsx' : '.ts'))
