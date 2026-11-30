@@ -11,6 +11,7 @@ import './OpportunitiesFeatures.css'
 
 export function OpportunitiesPlus({ items, weeklyLessons, preview }: { items: Opportunity[]; weeklyLessons?: readonly WeeklyLesson[]; preview: boolean }) {
   const { data } = useOpportunities()
+  const demoOnly = preview && !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
   const [state, setState] = useState<PlusState | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState('')
   const [preferences, setPreferences] = useState<PlusPreferences>({ priority: 'classes', unknownTerms: true, wishes: '' })
   const [consent, setConsent] = useState(false), [terms, setTerms] = useState(false), [result, setResult] = useState<PlusRecommendation | null>(null)
@@ -24,11 +25,12 @@ export function OpportunitiesPlus({ items, weeklyLessons, preview }: { items: Op
   const refresh = async () => { const next = await call({ action: 'state' }); if (mounted.current) setState(next) }
   useEffect(() => {
     mounted.current = true
+    if (demoOnly) return () => { mounted.current = false }
     void refresh().catch(e => { if (mounted.current) setError(e.message) })
     return () => { mounted.current = false }
-  }, [data.actor.id, preview])
+  }, [data.actor.id, preview, demoOnly])
   async function run(action: 'compare' | 'checkout' | 'reconcile', reference?: string) {
-    if (busy) return
+    if (busy || demoOnly) return
     setBusy(action); setError('')
     try {
       if (action === 'compare') {
@@ -49,7 +51,7 @@ export function OpportunitiesPlus({ items, weeklyLessons, preview }: { items: Op
   return <section className="op-plus" aria-label="Можливості плюс">
     <h3><Sparkles size={21} aria-hidden="true" /> Можливості+</h3>
     <p>Порівняємо пропозиції з вашими побажаннями. Помічник пояснить переваги, компроміси та що варто запитати в організації.</p>
-    {preview && <p className="op-plus-status">Локальна перевірка. Оплати та доступи на платформі не змінюються.</p>}
+    {preview && <p className="op-plus-status">{demoOnly ? 'Перегляд адміністратора. Оплата та запити до ШІ тут вимкнені. Студент користується ними зі свого акаунта.' : 'Локальна перевірка. Оплати та доступи на платформі не змінюються.'}</p>}
     {preview && state?.model === 'synthetic' && <p className="op-plus-status">Відповідь моделі тестова. Для живої перевірки потрібен ключ OpenAI на локальному сервері.</p>}
     {state?.active ? <p className="op-plus-status">Доступ до {state.endsAt ? new Date(state.endsAt).toLocaleDateString('uk-UA') : 'кінця перевірки'} · залишилося {Math.floor(100 * state.remainingMicros / OPPORTUNITIES_PLUS_LIMIT)}% ліміту</p>
       : <><strong>99 грн на місяць</strong><p>Окрема підписка на підбір із ШІ. Звичайне порівняння умов безкоштовне. Без автоматичного продовження.</p>
