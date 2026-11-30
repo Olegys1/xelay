@@ -5,6 +5,8 @@ import { handleUploadContentVerification } from '../../server/uploadContentVerif
 
 export const config = { maxDuration: 60 }
 export default async function handler(req: any, res: any) {
+  if (req.query?.xelay_media_route === 'opportunities-cover') return (await import('../../server/opportunitiesCover.js')).handleOpportunitiesCover(req, res)
+  if (req.query?.xelay_media_route === 'opportunities-plus') return (await import('../../server/opportunitiesPlus.js')).handleOpportunitiesPlus(req, res)
   if (req.query?.xelay_upload_route === 'verify') return handleUploadContentVerification(req, res)
   if (req.query?.xelay_media_route === 'opportunities-file') return handleOpportunitiesFileValidation(req, res)
   if (req.query?.xelay_media_route === 'teaching-material-view') return handleTeachingMaterialFileView(req, res)

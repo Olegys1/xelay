@@ -17,7 +17,7 @@ function load(file,imports={},globals={}){
  const module={exports:{}}
  vm.runInNewContext(compile(source(file)),{module,exports:module.exports,Buffer,URL,Date,Number,Math,JSON,AbortController,setTimeout,clearTimeout,
   fetch(){throw Error('Network forbidden in payment integration')},...globals,
-  require(name){if(Object.hasOwn(imports,name))return imports[name];if(name.startsWith('node:'))return native(name);throw Error('Unexpected module '+name)}})
+  require(name){ if (name === '../src/lib/opportunities/plus.js' || name === '../../src/lib/opportunities/plus.js') return load('src/lib/opportunities/plus.ts'); if(Object.hasOwn(imports,name))return imports[name];if(name.startsWith('node:'))return native(name);throw Error('Unexpected module '+name)}})
  return module.exports
 }
 function block(text,name){

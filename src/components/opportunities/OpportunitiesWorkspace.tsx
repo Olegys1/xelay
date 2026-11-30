@@ -1,7 +1,7 @@
 import { OrganizationWorkspace } from './OrganizationWorkspace'
 import { StudentOpportunities } from './StudentOpportunities'
 import { ResumeModeration } from './ResumeStudio'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Bell, BriefcaseBusiness, Building2, Bookmark, FileUser, Send, ShieldCheck, SlidersHorizontal, UsersRound, Check, ArrowUpRight, Mail } from 'lucide-react'
 import { useOpportunities } from './OpportunitiesContext'
 import type { CareerView } from './OpportunitiesContext'
@@ -11,8 +11,11 @@ import { AdminPanel } from './AdminPanel'
 import { CareerModal, Field, dateLabel } from './shared'
 import './Opportunities.css'
 
+const AdminStudentPreview = lazy(() => import('./AdminStudentPreview'))
+
 export function OpportunitiesWorkspace() {
   const { data, view, setView, execute, busy, toast } = useOpportunities()
+  const [studentPreview, setStudentPreview] = useState(false)
   const [notifications, setNotifications] = useState(false); const [preferences, setPreferences] = useState(() => data.actor.role === 'student' && new URLSearchParams(window.location.search).get('tab') === 'preferences')
   const [digest, setDigest] = useState(data.preferences.digest); const [directions, setDirections] = useState(data.preferences.directions.join(', '))
   const unread = data.notifications.filter(n => !n.read).length
@@ -23,7 +26,9 @@ export function OpportunitiesWorkspace() {
   if (business) return <OrganizationWorkspace />
   const studentView = data.actor.role === 'student'
   if (studentView) return <StudentOpportunities />
+  if (data.actor.role === 'admin' && studentPreview) return <Suspense fallback={<main className="op-empty" role="status">Відкриваємо перегляд студента…</main>}><AdminStudentPreview onClose={() => setStudentPreview(false)} /></Suspense>
   return <main className="op-workspace">
+    {data.actor.role === 'admin' && <div className="op-actions"><button type="button" className="op-button op-button-secondary" onClick={() => setStudentPreview(true)}><UsersRound size={18} />Перегляд студента</button></div>}
     <header className="op-topline"><div className="op-breadcrumb"><span>Xelay</span><span>/</span><strong>Можливості</strong></div><div className="op-actions"><button className="op-icon-button" aria-label={`Сповіщення${unread ? `: ${unread} нових` : ''}`} onClick={() => setNotifications(true)}><Bell size={20} />{unread > 0 && <span className="op-badge-count">{unread}</span>}</button>{data.actor.role === 'student' && <button className="op-icon-button" aria-label="Налаштування можливостей" onClick={() => { setDigest(data.preferences.digest); setDirections(data.preferences.directions.join(', ')); setPreferences(true) }}><SlidersHorizontal size={20} /></button>}<span className="op-avatar" title={data.actor.name}>{data.actor.name.split(' ').map(s => s[0]).slice(0, 2).join('')}</span></div></header>
     <section className={`op-hero ${view !== 'opportunities' ? 'op-hero-compact' : ''}`}><div><p className="op-eyebrow">МОЖЛИВОСТІ XELAY</p><h1>{data.actor.role === 'student' ? <>Твій наступний крок.<br /><em>Поруч.</em></> : data.actor.role === 'company' ? <>Знайомтеся з талантами.<br /><em>Створюйте можливості.</em></> : <>Можливості, яким<br /><em>можна довіряти.</em></>}</h1><p>{data.actor.role === 'student' ? 'Стажування, робота та новий досвід — зібрані для тебе в одному місці.' : data.actor.role === 'company' ? 'Перевірений профіль, зрозумілі відгуки та прозорі розміщення.' : 'Перевірка компаній і матеріалів, погодження умов та контроль реклами.'}</p>{data.actor.role === 'student' && <button className="op-button" onClick={() => setView('resume')}><FileUser size={18} />{data.resume ? 'Переглянути моє резюме' : 'Створити моє резюме'}<ArrowUpRight size={17} /></button>}{data.actor.role === 'company' && <button className="op-button" onClick={() => setView('company')}><Building2 size={18} />До кабінету компанії<ArrowUpRight size={17} /></button>}{data.actor.role === 'admin' && <button className="op-button" onClick={() => setView('admin')}><ShieldCheck size={18} />Відкрити керування</button>}</div><div className="op-hero-art" aria-hidden="true"><span className="op-art-orbit" /><span className="op-art-dot" /><div className="op-art-card op-art-card-back"><Building2 size={22} /><span>Нові знайомства</span><span className="op-art-line" /></div><div className="op-art-card op-art-card-front"><span className="op-art-icon"><BriefcaseBusiness size={26} /></span><strong>Можливість для тебе</strong><span>Перший досвід починається тут</span><div className="op-art-tags"><span>Гнучкий графік</span><span>Без досвіду</span></div><span className="op-art-tick"><Check size={15} />Перевірена компанія</span></div></div></section>
     <nav className="op-nav" aria-label="Розділи можливостей">{tabs.map(tab => <button key={tab.id} className={view === tab.id ? 'is-active' : ''} aria-current={view === tab.id ? 'page' : undefined} onClick={() => setView(tab.id)}><tab.icon size={18} />{tab.label}{tab.id === 'saved' && data.savedIds.length > 0 && <span>{data.savedIds.length}</span>}</button>)}{data.actor.role === 'student' && (data.actor.companyIds.length > 0 || data.members.some(m => m.userId === data.actor.id && m.status === 'pending')) && <button className={view === 'company' ? 'is-active' : ''} onClick={() => setView('company')}><Building2 size={18} />Команда компанії</button>}</nav>

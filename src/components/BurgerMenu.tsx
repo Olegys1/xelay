@@ -183,7 +183,7 @@ const handleCategoryNav = (cat: string) => {
                 size={20}
                 className="text-muted-foreground group-hover:text-foreground transition-colors"
               />
-              <span className="text-base font-medium">{item.label}{item.path === '/news' && hasUnreadNews && <span className="ml-2 inline-flex items-center align-middle" title="Є непрочитані новини"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-red-500" /><span className="sr-only"> — є нові непрочитані новини</span></span>}{item.path === '/opportunities' && <small className="mt-0.5 block text-[10px] font-normal text-muted-foreground">У розробці</small>}</span>
+              <span className="text-base font-medium">{item.label}{item.path === '/news' && hasUnreadNews && <span className="ml-2 inline-flex items-center align-middle" title="Є непрочитані новини"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-red-500" /><span className="sr-only"> — є нові непрочитані новини</span></span>}</span>
             </button>
           ))}
           <a href="/guides/" target="_blank" rel="noopener noreferrer" onClick={onClose}

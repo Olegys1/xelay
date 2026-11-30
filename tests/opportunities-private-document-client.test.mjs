@@ -55,7 +55,7 @@ test('company and résumé links are authenticated; public opportunity attachmen
   const signed = [], { api } = client()
   const supabase = { storage: { from() { return { async createSignedUrl(...args) { signed.push(args); return { data: { signedUrl: 'https://example.test/signed' } } } } } } }
   const { createSupabaseOpportunitiesRepository } = load('src/lib/opportunities/supabaseRepository.ts', {
-    '../supabase': { supabase }, './privateDocument': api, '../authEmail': {}, '../authRegistration': {}, '../legal': {},
+    '../supabase': { supabase }, './privateDocument': api, '../authEmail': {}, '../authRegistration': {}, '../legal': {}, './featureApi': { opportunitiesFeature() { throw Error('Cover endpoint forbidden in PDF flow') }, coverBase64() { throw Error('Cover encoding forbidden in PDF flow') } },
   }, { window: { location: { origin: 'https://www.xelay.ink' } } })
   const repo = createSupabaseOpportunitiesRepository()
   assert.equal(await repo.fileUrl(file), `https://www.xelay.ink/business/document/${id}`); assert.equal(signed.length, 0)

@@ -51,6 +51,7 @@ test('a community article keeps raw HTML, fake markdown links and credentialed U
 
 test('the employer UI rejects executable or misleading URLs in stored resume snapshots', () => {
   const { EmployerApplication } = load('src/components/opportunities/CompanyPanel.tsx', {
+    './OpportunityCover': { OpportunityCoverEditor: () => { throw new Error('Cover editor is outside the application view') } },
     './OpportunitiesContext': { useOpportunities: () => ({ busy: false }) },
     './shared': { CareerModal: ({ children }) => children, Field: ({ children }) => children, StatusPill: () => null, dateLabel: () => '' },
     '../../lib/browserLinks': browserLinks,

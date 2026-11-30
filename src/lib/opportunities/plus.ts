@@ -1,0 +1,14 @@
+import type { Opportunity } from './types'
+export const OPPORTUNITIES_PLUS_PRICE = 99
+export const OPPORTUNITIES_PLUS_LIMIT = 1_000_000
+export const OPPORTUNITIES_PLUS_REFERENCE = /^xelay_opp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export type PlusPreferences = { priority: 'classes' | 'remote' | 'pay'; unknownTerms: boolean; wishes: string }
+export type PlusRecommendation = { summary: string; choices: { id: string; reason: string; tradeoff: string; questions: string[] }[] }
+export type PlusState = { model?: 'real' | 'synthetic'; active: boolean; endsAt: string | null; remainingMicros: number; price: number; history: { id: string; createdAt: string; result: PlusRecommendation }[]; orders: { reference: string; status: string; createdAt: string }[] }
+export function validatePlusRecommendation(value: unknown, items: Pick<Opportunity, 'id'>[]): PlusRecommendation {
+  const v = value as PlusRecommendation
+  const text = (s: unknown, n: number): s is string => typeof s === 'string' && s.trim().length > 0 && s.length <= n
+  if (!v || !text(v.summary, 1200) || !Array.isArray(v.choices) || v.choices.length > items.length || new Set(v.choices.map(c => c.id)).size !== v.choices.length
+    || v.choices.some(c => !items.some(i => i.id === c.id) || !text(c.reason, 900) || !text(c.tradeoff, 900) || !Array.isArray(c.questions) || c.questions.length > 3 || c.questions.some(q => !text(q, 300)))) throw new Error('Не вдалося перевірити відповідь помічника.')
+  return { summary: v.summary, choices: v.choices.map(c => ({ id: c.id, reason: c.reason, tradeoff: c.tradeoff, questions: c.questions })) }
+}

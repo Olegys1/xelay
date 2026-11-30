@@ -62,9 +62,10 @@ test('teacher checkout → real signature validation → real SQL callback → f
   const teachers = load('server/teacher-learning/teacherPlanPrices.ts', {}, environment)
   const students = load('server/student-learning/studentPlanPrices.ts', {}, environment)
   const legal = { legalMerchant: { ready: true }, LEGAL_TERMS_VERSION: 'synthetic-current-terms' }
-  const billing = load('server/billing.ts', { '@supabase/supabase-js': adapter, '../src/lib/legal.js': legal, '../src/lib/teamSupport.js': { SUPPORT_ORDER_REFERENCE: /^xelay_support_/ },
+  const plus = load('src/lib/opportunities/plus.ts', {}, environment)
+  const billing = load('server/billing.ts', { '../src/lib/opportunities/plus.js': plus, '@supabase/supabase-js': adapter, '../src/lib/legal.js': legal, '../src/lib/teamSupport.js': { SUPPORT_ORDER_REFERENCE: /^xelay_support_/ },
     './student-learning/studentPlanPrices.js': students, './student-learning/aiCreditPrices.js': load('server/student-learning/aiCreditPrices.ts', {}, environment), './teacher-learning/teacherPlanPrices.js': teachers }, environment)
-  const imports = { '../../server/billing.js': billing, '../../src/lib/legal.js': legal, '../../server/student-learning/studentPlanPrices.js': students, '../../server/teacher-learning/teacherPlanPrices.js': teachers,
+  const imports = { '../../src/lib/opportunities/plus.js': plus, '../../server/billing.js': billing, '../../src/lib/legal.js': legal, '../../server/student-learning/studentPlanPrices.js': students, '../../server/teacher-learning/teacherPlanPrices.js': teachers,
     '../../src/lib/teamSupport.js': { SUPPORT_ORDER_REFERENCE: /^xelay_support_/ }, '../../server/student-learning/aiCreditPrices.js': load('server/student-learning/aiCreditPrices.ts', {}, environment) }
   const handlers = Object.fromEntries(['checkout', 'status', 'webhook', 'return'].map(name => [name, load(`api/billing/${name}.ts`, imports, environment).default]))
   async function call(handler, body = {}, { user = fx.ids.owner, method = handler === 'status' ? 'GET' : 'POST', query = {} } = {}) {

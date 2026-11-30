@@ -296,5 +296,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .od-surface .od-story .od-poster > img { transition: none; transform: none; }
+  .od-surface .od-story .od-poster-media > img { transition: none; transform: none; }
 }

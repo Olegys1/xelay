@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { OpportunitiesRepository, WorkspaceCommand, WorkspaceSnapshot, CareerFile } from '../../lib/opportunities/types'
+import type { OpportunitiesRepository, WorkspaceCommand, WorkspaceSnapshot, CareerFile, OpportunityCoverFile } from '../../lib/opportunities/types'
 import type { WeeklyLesson } from '../../lib/opportunities/studentDiscovery'
 import { CareerModal } from './shared'
 
 export type CareerView = 'opportunities' | 'companies' | 'saved' | 'resume' | 'applications' | 'schools' | 'events' | 'company' | 'admin' | 'candidates'
-export interface ProfileSeed { weeklyLessons?: readonly WeeklyLesson[]; avatarUrl?: string; name: string; education: string; city: string; skills: string[] }
+export interface ProfileSeed { timetableNote?: string; weeklyLessons?: readonly WeeklyLesson[]; avatarUrl?: string; name: string; education: string; city: string; skills: string[] }
 interface WorkspaceContextValue {
+  uploadCover: (file: File, companyId: string) => Promise<OpportunityCoverFile>; coverUrl: (cover: OpportunityCoverFile) => Promise<string>;
   localPreview: boolean;
   data: WorkspaceSnapshot; busy: boolean; execute: (command: WorkspaceCommand) => Promise<boolean>;
   upload: (file: File, kind: CareerFile['kind']) => Promise<CareerFile>; fileUrl: (file: CareerFile) => Promise<string>;
@@ -82,5 +83,5 @@ export function OpportunitiesProvider({ repository, profileSeed = null, children
   }, [repository, toast])
   if (error) return <section className="op-empty" role="alert"><h2>Розділ поки недоступний</h2><p>{error}</p><button className="op-button" onClick={() => window.location.reload()}>Спробувати ще раз</button></section>
   if (!data) return <div className="op-skeleton" role="status" aria-label="Завантаження можливостей"><div /><div /><div /></div>
-  return <Context.Provider value={{ data, busy, execute, localPreview: repository.mode === 'local', upload: (file, kind) => repository.upload(file, kind), fileUrl: file => repository.fileUrl(file), toast, profileSeed, view, setView, setNavigationBlocked, selectedOpportunityId, setSelectedOpportunityId, setConversation }}>{children}{message && <div className="op-toast" role="status">{message}<button aria-label="Закрити повідомлення" onClick={() => setMessage('')}>×</button></div>}{pendingView && <CareerModal title="Зміни ще не збережено" description="Повернися до резюме й збережи чернетку, щоб не втратити введене." onClose={() => setPendingView(null)}><div className="op-modal-actions"><button className="op-button op-button-secondary" onClick={() => { navigationBlocked.current = false; setCurrentView(pendingView); setPendingView(null) }}>Вийти без збереження</button><button className="op-button" onClick={() => setPendingView(null)}>Повернутися до резюме</button></div></CareerModal>}</Context.Provider>
+  return <Context.Provider value={{ uploadCover: (file, companyId) => repository.uploadCover(file, companyId), coverUrl: cover => repository.coverUrl(cover), data, busy, execute, localPreview: repository.mode === 'local', upload: (file, kind) => repository.upload(file, kind), fileUrl: file => repository.fileUrl(file), toast, profileSeed, view, setView, setNavigationBlocked, selectedOpportunityId, setSelectedOpportunityId, setConversation }}>{children}{message && <div className="op-toast" role="status">{message}<button aria-label="Закрити повідомлення" onClick={() => setMessage('')}>×</button></div>}{pendingView && <CareerModal title="Зміни ще не збережено" description="Повернися до резюме й збережи чернетку, щоб не втратити введене." onClose={() => setPendingView(null)}><div className="op-modal-actions"><button className="op-button op-button-secondary" onClick={() => { navigationBlocked.current = false; setCurrentView(pendingView); setPendingView(null) }}>Вийти без збереження</button><button className="op-button" onClick={() => setPendingView(null)}>Повернутися до резюме</button></div></CareerModal>}</Context.Provider>
 }
