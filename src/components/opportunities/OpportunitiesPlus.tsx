@@ -3,7 +3,7 @@ import { Sparkles } from 'lucide-react'
 import type { Opportunity } from '../../lib/opportunities/types'
 import type { WeeklyLesson } from '../../lib/opportunities/studentDiscovery'
 import { opportunitiesFeature } from '../../lib/opportunities/featureApi'
-import { OPPORTUNITIES_PLUS_LIMIT, type PlusPreferences, type PlusRecommendation, type PlusState } from '../../lib/opportunities/plus'
+import { formatPlusRecommendation, OPPORTUNITIES_PLUS_LIMIT, type PlusPreferences, type PlusRecommendation, type PlusState } from '../../lib/opportunities/plus'
 import { LEGAL_TERMS_VERSION } from '../../lib/legal'
 import { openHostedCheckout } from '../../lib/billing'
 import { useOpportunities } from './OpportunitiesContext'
@@ -17,6 +17,8 @@ export function OpportunitiesPlus({ items, weeklyLessons, preview }: { items: Op
   const [consent, setConsent] = useState(false), [terms, setTerms] = useState(false), [result, setResult] = useState<PlusRecommendation | null>(null)
   const requestRef = useRef<{ signature: string; id: string } | null>(null)
   const mounted = useRef(true)
+  const displayResult = result ? formatPlusRecommendation(result, data.opportunities) : null
+  const history = state?.history.map(entry => ({ ...entry, result: formatPlusRecommendation(entry.result, data.opportunities) })) ?? []
   const call = (body: Record<string, unknown>) => preview
     ? fetch('/__opportunities_plus_local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(45_000) }).then(async response => {
       const value = await response.json().catch(() => ({})); if (!response.ok) throw new Error(value.error || 'Для цієї демоверсії сервер підбору ще не запущено.'); return value
@@ -68,8 +70,8 @@ export function OpportunitiesPlus({ items, weeklyLessons, preview }: { items: Op
     </>}
     {error && <p role="alert" className="op-plus-error">{error}</p>}
     {busy && <p role="status">{busy === 'compare' ? 'Перевіряємо обрані пропозиції та готуємо пояснення.' : 'Перевіряємо стан покупки.'}</p>}
-    {result && <div className="op-plus-result" aria-live="polite"><p>{result.summary}</p>{result.choices.map(choice => <article key={choice.id}><strong>{items.find(i => i.id === choice.id)?.title || 'Пропозиція'}</strong><p>{choice.reason}</p><p>{choice.tradeoff}</p>{choice.questions.length > 0 && <><b>Що уточнити</b><ul>{choice.questions.map(question => <li key={question}>{question}</li>)}</ul></>}</article>)}</div>}
-    {!!state?.history.length && <details><summary>Попередні поради</summary>{state.history.map(entry => <article key={entry.id}><p>{new Date(entry.createdAt).toLocaleDateString('uk-UA')}</p><p>{entry.result.summary}</p>{entry.result.choices.map(c => <p key={c.id}>{c.reason} {c.tradeoff}</p>)}</article>)}</details>}
+    {displayResult && <div className="op-plus-result" aria-live="polite"><p>{displayResult.summary}</p>{displayResult.choices.map(choice => <article key={choice.id}><strong>{items.find(i => i.id === choice.id)?.title || 'Пропозиція'}</strong><p>{choice.reason}</p><p>{choice.tradeoff}</p>{choice.questions.length > 0 && <><b>Що уточнити</b><ul>{choice.questions.map(question => <li key={question}>{question}</li>)}</ul></>}</article>)}</div>}
+    {!!history.length && <details><summary>Попередні поради</summary>{history.map(entry => <article key={entry.id}><p>{new Date(entry.createdAt).toLocaleDateString('uk-UA')}</p><p>{entry.result.summary}</p>{entry.result.choices.map(c => <p key={c.id}>{c.reason} {c.tradeoff}</p>)}</article>)}</details>}
     {state?.orders.filter(order => order.status === 'pending').map(order => <p key={order.reference}><button type="button" className="op-button op-button-secondary" disabled={busy !== ''} onClick={() => void run('reconcile', order.reference)}>Перевірити оплату</button></p>)}
   </section>
 }
