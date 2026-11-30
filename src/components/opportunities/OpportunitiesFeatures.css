@@ -12,6 +12,7 @@
 .op-plus-options button[aria-pressed=true] { border-color:currentColor; box-shadow:inset 0 0 0 1px currentColor; }
 .op-plus textarea { width:100%; min-height:80px; padding:12px; color:var(--op-ink); background:var(--op-paper); border:1px solid var(--op-border); border-radius:12px; }
 .op-plus label { display:flex; align-items:flex-start; gap:10px; margin-block:16px; line-height:1.5; }
+.op-plus label > span { min-width:0; flex:1; overflow-wrap:anywhere; }
 .op-plus input[type=checkbox] { flex-shrink:0; width:20px; height:20px; }
 .op-plus-result article { padding:16px 0; border-top:1px solid var(--op-border); }
 .op-plus-status { font-size:14px; color:var(--op-muted); }
