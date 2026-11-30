@@ -38,7 +38,7 @@ function ThemeProviderState({ children, previewTheme }: { children: ReactNode; p
     } catch { storageWriteFailed.current = true }
   }, [previewTheme])
   const setTheme = useCallback((next: ThemePreference) => {
-    if (!['auto', 'light', 'dark', 'halloween'].includes(next)) return
+    if (!['auto', 'light', 'dark', 'winter-light', 'winter-dark', 'halloween'].includes(next)) return
     const now = Date.now()
     if (next === 'halloween' && !previewTheme && !isHalloweenThemeAvailable(now)) return
     applyTheme(next)

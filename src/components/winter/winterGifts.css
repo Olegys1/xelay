@@ -143,6 +143,6 @@
 .wg-calendar-note{font-size:11px;line-height:1.7;color:var(--wg-muted);margin:22px 0 0;max-width:530px}
 .winter-text-link{display:inline-flex;align-items:center;gap:8px;color:var(--wg-ink);font-size:12px;text-underline-offset:5px;min-height:40px}
 .winter-gifts-calendar button:disabled{cursor:default;opacity:.6}
-:root:not(:has(.winter-decorations)) .winter-gifts-calendar *,:root:not(:has(.winter-decorations)) .winter-gifts-calendar *:before{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-:root:not(:has(.winter-decorations)) .winter-scratch.is-opened .winter-scratch-package,:root:not(:has(.winter-decorations)) .winter-gift-sparks{display:none}
+:root:not(:has(.winter-decorations, .winter-theme-skin)) .winter-gifts-calendar *,:root:not(:has(.winter-decorations, .winter-theme-skin)) .winter-gifts-calendar *:before{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+:root:not(:has(.winter-decorations, .winter-theme-skin)) .winter-scratch.is-opened .winter-scratch-package,:root:not(:has(.winter-decorations, .winter-theme-skin)) .winter-gift-sparks{display:none}
 @media(prefers-reduced-motion:reduce){.winter-scratch.is-opened .winter-scratch-package,.winter-gift-sparks{display:none}.winter-scratch.is-opened .winter-scratch-reward>.wg-product{opacity:1;transform:none}}

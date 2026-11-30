@@ -21,6 +21,8 @@ async function load(name, dependencies = {}) {
   return module.exports
 }
 const campaign = await load('src/lib/winterCampaign.ts')
+const themeModel = await load('src/lib/halloweenTheme.ts')
+const daily = await load('src/lib/dailyTheme.ts', { './halloweenTheme': themeModel })
 const { createWinterClock } = await load('src/lib/winterClock.ts', { './winterCampaign': campaign })
 const start = Date.parse(campaign.WINTER_STARTS_AT), adventEnd = Date.parse(campaign.WINTER_ADVENT_ENDS_AT), end = Date.parse(campaign.WINTER_DECORATIONS_ENDS_AT)
 
@@ -101,13 +103,16 @@ test('winter graphics are not rendered before launch, during onboarding or on pr
     '../../context/AuthContext': { useAuth: () => ({ authUser: { id: 'fixture' } }) },
     '../../hooks/useWinterCampaign': { useWinterCampaign: () => state },
     '../../lib/winterCampaign': campaign,
+    '../../context/ThemeContext': { useTheme: () => ({ preference: 'auto' }) },
+    '../../lib/dailyTheme': daily,
+    './winterPlatform.css': {},
   })
   const render = props => renderToStaticMarkup(React.createElement(components.WinterExperience, props))
   assert.equal(render({ pathname: '/' }), '')
   state = { now: start, decorationsAvailable: true }
   for (const pathname of ['/admin', '/admin/review', '/dean', '/business', '/business/document/1', '/auth/callback', '/reset-password']) assert.equal(render({ pathname }), '')
-  assert.equal(render({ pathname: '/', blocked: true }), '')
-  suspended = true; assert.equal(render({ pathname: '/' }), '')
+  assert.doesNotMatch(render({ pathname: '/', blocked: true }), /data-winter-ambient/); assert.match(render({ pathname: '/', blocked: true }), /winter-theme-skin/)
+  suspended = true; assert.doesNotMatch(render({ pathname: '/' }), /data-winter-ambient/)
   assert.equal(ambientRenders, 0)
   suspended = false
   assert.match(render({ pathname: '/' }), /data-winter-ambient/)
@@ -126,4 +131,19 @@ test('fullscreen, active teacher exams and native or application dialogs suppres
   assert.match(WINTER_BLOCKING_SELECTOR, /\.teaching-test-screen\[data-active="true"\]/)
   assert.match(WINTER_BLOCKING_SELECTOR, /dialog\[open\]/)
   assert.match(WINTER_BLOCKING_SELECTOR, /\[role="dialog"\]\[aria-modal="true"\]/)
+})
+
+test('dismissed winter welcome retains the calendar entry after a reload',async()=>{
+ const {WinterWelcome}=await load('src/components/winter/WinterAmbient.tsx',{
+  react:{...React,useState:()=>[true,()=>{}]},
+  '@tanstack/react-router':{Link:({to,children,...props})=>React.createElement('a',{...props,href:to},children)},
+  '../../lib/winterBlockers':{winterDocumentBlocked:()=>false},
+  '../../lib/winterCampaign':campaign,
+  './WinterDecorations':{WinterDecorations:()=>null},
+  './WinterHolidayArt':{WinterHolidayArt:()=>null},
+  './winterExperience.css':{},
+ });
+ const html=renderToStaticMarkup(React.createElement(WinterWelcome,{now:start,userId:'fixture'}));
+ assert.match(html,/Твій адвент-календар/);assert.match(html,/href="\/winter"/);assert.match(html,/Відкрити подарунок/);
+ assert.doesNotMatch(html,/Закрити зимове привітання/);
 })

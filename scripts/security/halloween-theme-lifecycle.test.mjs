@@ -146,3 +146,12 @@ test('isolated preview does not write real preferences',()=>{
   assert.equal(app.value.theme,'halloween');assert.deepEqual(values,{[pref]:'dark'})
   app.unmount()
 })
+test('explicit winter palettes persist independently of daytime and ordinary themes',()=>{
+  const app=provider({now:at(12)});
+  app.choose('winter-dark');assert.equal(app.value.theme,'dark');assert.equal(app.values[pref],'winter-dark');
+  const reopened=provider({now:at(8),values:app.values});assert.equal(reopened.value.theme,'dark');
+  reopened.choose('winter-light');reopened.advance(at(23));assert.equal(reopened.value.theme,'light');
+  reopened.choose('dark');assert.equal(reopened.value.preference,'dark');
+  reopened.choose('auto');assert.equal(reopened.value.theme,'dark');
+  app.unmount();reopened.unmount();
+})
