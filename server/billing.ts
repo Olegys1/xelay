@@ -47,6 +47,18 @@ export function publicBillingConfiguration() {
   return { mode: config.mode, checkoutAvailable: config.checkoutAvailable && legalMerchant.ready, groupAccessFree: true, groupLicenseAvailable: false, prices: { participant: 100, group: 0 }, periods: { participantMonths: 1, groupMonths: 0, groupTrialDays: 0 }, automaticRenewal: false,...(studentPlansEnabled()?{studentPlansAvailable:true,studentPlanPrices:STUDENT_PLAN_PRICES}:{}),...(teacherPlansEnabled()?{teacherPlansAvailable:true,teacherPlanPrices:TEACHER_PLAN_PRICES}:{}) }
 }
 
+// Public test credentials documented by WayForPay, never used for live orders.
+// https://wiki.wayforpay.com/view/852472
+export const OPPORTUNITIES_QA_MERCHANT = 'test_merch_n1'
+export function opportunitiesQaConfiguration(base: ReturnType<typeof billingConfiguration>) {
+  return { ...base, mode: 'test' as const, merchant: OPPORTUNITIES_QA_MERCHANT,
+    secret: 'flk3409refn54t54t*FNJRET', checkoutAvailable: base.checkoutAvailable, callbacksAvailable: base.callbacksAvailable }
+}
+async function opportunitiesQaOrder(service: SupabaseClient, reference: string) {
+  const { data, error } = await service.rpc('xelay_opportunities_qa_order', { p_reference: reference })
+  return !error && data === true
+}
+
 export function serverSupabase(): SupabaseClient {
   const url = process.env.SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -108,7 +120,7 @@ type Purchase =
   | { kind: 'student'; planId: keyof typeof STUDENT_PLAN_PRICES; birthdayGiftId?: string }
   | { kind: 'credits'; packageId: string; termsVersion: string }
 
-export function signedCheckout(order: any, user: { id: string; email?: string }, purchase: Purchase) {
+export function signedCheckout(order: any, user: { id: string; email?: string }, purchase: Purchase, config = billingConfiguration()) {
   const credits = purchase.kind === 'credits'
   const plus = purchase.kind === 'opportunities'
   const studentPlan = purchase.kind === 'student' ? purchase.planId : null
@@ -127,14 +139,13 @@ export function signedCheckout(order: any, user: { id: string; email?: string },
       : order.package_id != null || order.credit_micros != null)) {
     throw new BillingError(409, 'Замовлення не відповідає обраній покупці. Оновіть сторінку та спробуйте ще раз.')
   }
-  return signProviderForm(order, user.email)
+  return signProviderForm(order, user.email, config)
 }
 
-function signProviderForm(order: any, clientEmail: string | undefined) {
+function signProviderForm(order: any, clientEmail: string | undefined, config = billingConfiguration()) {
   // Previously opened group payments still settle through the webhook and
   // reconciliation. Never issue a new payable form for the now-free groups.
   if (order.product === 'group') throw new BillingError(409, 'Навчальні групи тепер безкоштовні. Оплата не потрібна.')
-  const config = billingConfiguration()
   if (!config.checkoutAvailable) throw new BillingError(503, 'Оплату ще не активовано.')
   const orderDate = Math.floor(new Date(order.created_at).getTime() / 1000)
   const plus=order.product==='opportunities_plus'
@@ -181,8 +192,7 @@ function signProviderForm(order: any, clientEmail: string | undefined) {
 
 export function newOrderReference() { return `xelay_${randomUUID()}` }
 
-export function verifyPaymentPayload(payload: Record<string, any>, expectedReference?: string) {
-  const config = billingConfiguration()
+export function verifyPaymentPayload(payload: Record<string, any>, expectedReference?: string, config = billingConfiguration()) {
   if (!config.callbacksAvailable) throw new BillingError(503, 'Обробку платежів ще не налаштовано.')
   const fields = ['merchantAccount', 'orderReference', 'amount', 'currency', 'authCode', 'cardPan', 'transactionStatus', 'reasonCode']
   for (const field of fields) {
@@ -201,7 +211,12 @@ export function verifyPaymentPayload(payload: Record<string, any>, expectedRefer
 }
 
 export async function processVerifiedPayment(payload: Record<string, any>, expectedReference?: string) {
-  const { config, amount, reference, expected } = verifyPaymentPayload(payload, expectedReference)
+  let paymentConfig = billingConfiguration()
+  if (paymentConfig.mode === 'live' && payload.merchantAccount === OPPORTUNITIES_QA_MERCHANT) {
+    if (!OPPORTUNITIES_PLUS_REFERENCE.test(String(payload.orderReference)) || !await opportunitiesQaOrder(serverSupabase(), String(payload.orderReference))) throw new BillingError(403, 'Службове замовлення недоступне.')
+    paymentConfig = opportunitiesQaConfiguration(paymentConfig)
+  }
+  const { config, amount, reference, expected } = verifyPaymentPayload(payload, expectedReference, paymentConfig)
   const fingerprint = createHash('sha256').update(`${config.mode};${reference};${String(payload.transactionStatus)};${expected}`).digest('hex')
   const support = SUPPORT_ORDER_REFERENCE.test(reference)
   const credit=AI_CREDIT_REFERENCE.test(reference)
@@ -218,8 +233,7 @@ export async function processVerifiedPayment(payload: Record<string, any>, expec
 }
 
 /** Recovery when a callback is delayed: only the order's owner may initiate it. */
-export async function reconcileOwnedOrder(auth: NonNullable<Awaited<ReturnType<typeof authenticateRequest>>>, reference: unknown) {
-  const config = billingConfiguration()
+export async function reconcileOwnedOrder(auth: NonNullable<Awaited<ReturnType<typeof authenticateRequest>>>, reference: unknown, config = billingConfiguration()) {
   if (!config.callbacksAvailable) throw new BillingError(503, 'Перевірку платежів ще не налаштовано.')
   if (typeof reference !== 'string' || (!ORDER_REFERENCE.test(reference) && !SUPPORT_ORDER_REFERENCE.test(reference)&&!AI_CREDIT_REFERENCE.test(reference)&&!OPPORTUNITIES_PLUS_REFERENCE.test(reference))) throw new BillingError(400, 'Оберіть своє замовлення для перевірки.')
   const support = SUPPORT_ORDER_REFERENCE.test(reference)

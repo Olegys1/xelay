@@ -50,6 +50,7 @@ export function OpportunitiesPlus({ items, weeklyLessons, preview }: { items: Op
   }
   return <section className="op-plus" aria-label="Можливості плюс">
     <h3><Sparkles size={21} aria-hidden="true" /> Можливості+</h3>
+    {state?.qaTest && <p role="status">Службова перевірка: тестовий платіж WayForPay без списання коштів. Вводьте лише тестові реквізити. Помічник використовує справжню модель.</p>}
     <p>Порівняємо пропозиції з вашими побажаннями. Помічник пояснить переваги, компроміси та що варто запитати в організації.</p>
     {preview && <p className="op-plus-status">{demoOnly ? 'Перегляд адміністратора. Оплата та запити до ШІ тут вимкнені. Студент користується ними зі свого акаунта.' : 'Локальна перевірка. Оплати та доступи на платформі не змінюються.'}</p>}
     {preview && state?.model === 'synthetic' && <p className="op-plus-status">Відповідь моделі тестова. Для живої перевірки потрібен ключ OpenAI на локальному сервері.</p>}

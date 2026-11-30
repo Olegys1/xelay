@@ -1,13 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { opportunitiesPlusFixture } from './helpers/opportunitiesPlusFixture.mjs'
 import { teacherModuleLoader } from './helpers/loadTeacherModule.mjs'
 
-test('real plus handler, signed checkout, SQL callback and budget; provider is isolated', { timeout: 120000 }, async t => {
+for (const productionQa of [false, true]) test('real plus handler, signed checkout, SQL callback and budget; production QA=' + productionQa, { timeout: 120000 }, async t => {
  const f=await opportunitiesPlusFixture();t.after(()=>f.close())
+ if(productionQa){
+  await f.db.exec(await readFile(new URL('../supabase/migrations/20261130193619_opportunities_isolated_verification.sql',import.meta.url),'utf8'))
+  await f.db.query("insert into opportunities_private.qa_accounts(user_id,expires_at) values($1,now()+interval '2 hours')",[f.ids.student])
+ }
  const company=f.organization('company')
  await f.command('company',{type:'company.save',company})
+ if(productionQa)await f.db.query('insert into opportunities_private.qa_companies values($1)',[company.id])
  let snapshot=await f.command('company',{type:'company.submit',id:company.id})
  await f.command('admin',{type:'company.review',id:company.id,expectedRevision:snapshot.companies.find(x=>x.id===company.id).revision,status:'approved',note:''})
  const items=[f.offer(company.id),f.offer(company.id)]
@@ -18,9 +24,13 @@ test('real plus handler, signed checkout, SQL callback and budget; provider is i
  }
  const rpc=async(work)=>{try{return{data:await work(),error:null}}catch(e){return{data:null,error:{message:e.message}}}}
  const env={OPPORTUNITIES_PLUS_ENABLED:'true',OPENAI_API_KEY:'synthetic',BILLING_MODE:'test',BILLING_TEST_ISOLATED:'true',BILLING_CHECKOUT_ENABLED:'true',XELAY_PUBLIC_URL:'https://www.xelay.ink',WAYFORPAY_MERCHANT_ACCOUNT:'test_merchant',WAYFORPAY_SECRET_KEY:'synthetic-signing-key',WAYFORPAY_MERCHANT_DOMAIN:'www.xelay.ink',SUPABASE_URL:'https://synthetic.invalid',SUPABASE_SERVICE_ROLE:'synthetic-service',SUPABASE_ANON_KEY:'synthetic-anon'}
+ if(productionQa)Object.assign(env,{BILLING_MODE:'live',VERCEL_ENV:'production',WAYFORPAY_LIVE_APPROVED:'true',WAYFORPAY_MERCHANT_ACCOUNT:'live_store'})
  let modelCalls=0
  const load=teacherModuleLoader({process:{env},supabaseClientFactory:(_url,_key,options)=>{
-  if(!options.global)return{auth:{getUser:async token=>({data:{user:f.ids[token]?{id:f.ids[token]}:null},error:null})},rpc:(name,args)=>{assert.equal(name,'xelay_opportunities_plus_service');return rpc(()=>f.service(args.p_action,args.p_user_id,args.p_data))}}
+  if(!options.global)return{auth:{getUser:async token=>({data:{user:f.ids[token]?{id:f.ids[token]}:null},error:null})},rpc:(name,args)=>{
+   if(name==='xelay_opportunities_qa_order')return rpc(async()=>(await f.run(null,'select xelay_opportunities_qa_order($1) allowed',[args.p_reference],{service:true}))[0].allowed)
+   assert.equal(name,'xelay_opportunities_plus_service');return rpc(()=>f.service(args.p_action,args.p_user_id,args.p_data))
+  }}
   const who=options.global.headers.Authorization.slice(7)
   return{rpc:(name,args)=>rpc(async()=>{
    if(name==='xelay_opportunities_plus_state')return f.state(who,args.p_mode)
@@ -47,10 +57,14 @@ test('real plus handler, signed checkout, SQL callback and budget; provider is i
  assert.equal((await call({...checkout,termsAccepted:false})).statusCode,400)
  const purchased=await call({...checkout,price:1,userId:f.ids.stranger})
  assert.equal(purchased.statusCode,200,JSON.stringify(purchased.body));assert.equal(purchased.body.checkout.fields.amount,99)
+ const actualConfig=productionQa?billing.opportunitiesQaConfiguration(billing.billingConfiguration()):billing.billingConfiguration()
+ assert.equal(purchased.body.checkout.fields.merchantAccount,actualConfig.merchant)
  assert.equal((await f.state()).active,false)
- const callback={merchantAccount:env.WAYFORPAY_MERCHANT_ACCOUNT,orderReference:purchased.body.checkout.fields.orderReference,amount:99,currency:'UAH',authCode:'synthetic',cardPan:'****',transactionStatus:'Approved',reasonCode:1100}
- callback.merchantSignature=billing.signature(Object.values(callback),env.WAYFORPAY_SECRET_KEY)
- await billing.processVerifiedPayment(callback);await billing.processVerifiedPayment(callback)
+ const callback={merchantAccount:actualConfig.merchant,orderReference:purchased.body.checkout.fields.orderReference,amount:99,currency:'UAH',authCode:'synthetic',cardPan:'****',transactionStatus:'Approved',reasonCode:1100}
+ callback.merchantSignature=billing.signature(Object.values(callback),actualConfig.secret)
+ const ack=await billing.processVerifiedPayment(callback);await billing.processVerifiedPayment(callback)
+ assert.equal(ack.signature,billing.signature([callback.orderReference,'accept',ack.time],actualConfig.secret))
+ if(productionQa)assert.equal((await f.state('student','live')).active,false)
  assert.equal((await call({...compare,consent:false})).statusCode,400)
  assert.equal((await call({...compare,ids:[items[0].id,randomUUID()]})).statusCode,409)
  assert.equal(modelCalls,0)

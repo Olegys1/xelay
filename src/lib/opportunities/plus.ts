@@ -4,7 +4,7 @@ export const OPPORTUNITIES_PLUS_LIMIT = 1_000_000
 export const OPPORTUNITIES_PLUS_REFERENCE = /^xelay_opp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export type PlusPreferences = { priority: 'classes' | 'remote' | 'pay'; unknownTerms: boolean; wishes: string }
 export type PlusRecommendation = { summary: string; choices: { id: string; reason: string; tradeoff: string; questions: string[] }[] }
-export type PlusState = { model?: 'real' | 'synthetic'; active: boolean; endsAt: string | null; remainingMicros: number; price: number; history: { id: string; createdAt: string; result: PlusRecommendation }[]; orders: { reference: string; status: string; createdAt: string }[] }
+export type PlusState = { model?: 'real' | 'synthetic'; qaTest?: boolean; active: boolean; endsAt: string | null; remainingMicros: number; price: number; history: { id: string; createdAt: string; result: PlusRecommendation }[]; orders: { reference: string; status: string; createdAt: string }[] }
 export function validatePlusRecommendation(value: unknown, items: Pick<Opportunity, 'id'>[]): PlusRecommendation {
   const v = value as PlusRecommendation
   const text = (s: unknown, n: number): s is string => typeof s === 'string' && s.trim().length > 0 && s.length <= n
