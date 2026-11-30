@@ -1,3 +1,4 @@
+import { OPPORTUNITIES_PLUS_REFERENCE } from '../src/lib/opportunities/plus.js'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { legalMerchant } from '../src/lib/legal.js'
@@ -102,12 +103,14 @@ export function signatureMatches(received: unknown, expected: string) {
 
 type Purchase =
   | { kind: 'legacy' }
+  | { kind: 'opportunities' }
   | { kind: 'teacher'; planId: keyof typeof TEACHER_PLAN_PRICES }
   | { kind: 'student'; planId: keyof typeof STUDENT_PLAN_PRICES; birthdayGiftId?: string }
   | { kind: 'credits'; packageId: string; termsVersion: string }
 
 export function signedCheckout(order: any, user: { id: string; email?: string }, purchase: Purchase) {
   const credits = purchase.kind === 'credits'
+  const plus = purchase.kind === 'opportunities'
   const studentPlan = purchase.kind === 'student' ? purchase.planId : null
   const teacherPlan = purchase.kind === 'teacher' ? purchase.planId : null
   const gift = purchase.kind === 'student' ? purchase.birthdayGiftId?.toLowerCase() ?? null : null
@@ -115,7 +118,7 @@ export function signedCheckout(order: any, user: { id: string; email?: string },
   // An RPC may legitimately reuse a pending reference. Bind its immutable
   // purchase details to this request before creating any provider signature.
   if (!order || order.user_id !== user.id || order.status !== 'pending'
-    || order.product !== (credits ? 'ai_credits' : 'participant')
+    || order.product !== (credits ? 'ai_credits' : plus ? 'opportunities_plus' : 'participant')
     || (order.student_plan_id ?? null) !== studentPlan || (order.teacher_plan_id ?? null) !== teacherPlan
     || (order.birthday_gift_id ?? null) !== gift
     || (credits
@@ -134,15 +137,16 @@ function signProviderForm(order: any, clientEmail: string | undefined) {
   const config = billingConfiguration()
   if (!config.checkoutAvailable) throw new BillingError(503, 'Оплату ще не активовано.')
   const orderDate = Math.floor(new Date(order.created_at).getTime() / 1000)
+  const plus=order.product==='opportunities_plus'
   const credit=order.product==='ai_credits'
   const teacher=order.teacher_plan_id!==null&&order.teacher_plan_id!==undefined
   const participantPrice=teacher?teacherOrderPrice(order):studentOrderPrice(order)
-  if (!(credit?AI_CREDIT_REFERENCE:ORDER_REFERENCE).test(order.order_reference) || !Number.isFinite(orderDate)
-    || (credit?!validAiCreditOrder(order)||teacher:order.product !== 'participant'||participantPrice===null) || order.mode !== config.mode
+  if (!(plus?OPPORTUNITIES_PLUS_REFERENCE:credit?AI_CREDIT_REFERENCE:ORDER_REFERENCE).test(order.order_reference) || !Number.isFinite(orderDate)
+    || (plus?Number(order.amount)!==99||teacher||order.student_plan_id!=null||order.birthday_gift_id!=null:credit?!validAiCreditOrder(order)||teacher:order.product !== 'participant'||participantPrice===null) || order.mode !== config.mode
     || order.currency !== 'UAH' || order.group_id !== null) {
     throw new BillingError(500, 'Не вдалося підготувати замовлення. Спробуйте пізніше.')
   }
-  const productName = credit?`Xelay Макс — ${aiCreditPackage(order.package_id)!.credits} додаткових кредитів`:paidTeacherPlan(order.teacher_plan_id)?`Xelay ${TEACHER_PLAN_NAMES[order.teacher_plan_id]} — доступ на один місяць`:paidStudentPlan(order.student_plan_id)?`Xelay ${STUDENT_PLAN_NAMES[order.student_plan_id]} — доступ на один місяць`:'Xelay Учасник — доступ на один місяць'
+  const productName = plus?'Xelay Можливості+ — доступ на один місяць':credit?`Xelay Макс — ${aiCreditPackage(order.package_id)!.credits} додаткових кредитів`:paidTeacherPlan(order.teacher_plan_id)?`Xelay ${TEACHER_PLAN_NAMES[order.teacher_plan_id]} — доступ на один місяць`:paidStudentPlan(order.student_plan_id)?`Xelay ${STUDENT_PLAN_NAMES[order.student_plan_id]} — доступ на один місяць`:'Xelay Учасник — доступ на один місяць'
   const amount = Number(order.amount)
   // Birthday retries reuse one provider reference throughout the coupon life.
   const couponExpiry=order.birthday_gift_id?Date.parse(order.discount_expires_at):null
@@ -192,7 +196,7 @@ export function verifyPaymentPayload(payload: Record<string, any>, expectedRefer
   const amount = Number(payload.amount)
   if (!Number.isFinite(amount) || amount <= 0 || payload.currency !== 'UAH') throw new BillingError(400, 'Некоректна сума платежу.')
   const reference = String(payload.orderReference)
-  if ((!ORDER_REFERENCE.test(reference) && !SUPPORT_ORDER_REFERENCE.test(reference)&&!AI_CREDIT_REFERENCE.test(reference)) || (expectedReference && reference !== expectedReference)) throw new BillingError(400, 'Невідоме замовлення.')
+  if ((!ORDER_REFERENCE.test(reference) && !SUPPORT_ORDER_REFERENCE.test(reference)&&!AI_CREDIT_REFERENCE.test(reference)&&!OPPORTUNITIES_PLUS_REFERENCE.test(reference)) || (expectedReference && reference !== expectedReference)) throw new BillingError(400, 'Невідоме замовлення.')
   return { config, amount, reference, expected }
 }
 
@@ -201,7 +205,8 @@ export async function processVerifiedPayment(payload: Record<string, any>, expec
   const fingerprint = createHash('sha256').update(`${config.mode};${reference};${String(payload.transactionStatus)};${expected}`).digest('hex')
   const support = SUPPORT_ORDER_REFERENCE.test(reference)
   const credit=AI_CREDIT_REFERENCE.test(reference)
-  const { error } = await serverSupabase().rpc(credit?'xelay_apply_max_credit_event':support ? 'xelay_apply_support_event' : 'xelay_apply_billing_event', {
+  const plus=OPPORTUNITIES_PLUS_REFERENCE.test(reference)
+  const { error } = plus ? await serverSupabase().rpc('xelay_opportunities_plus_service', { p_action:'payment', p_user_id:null, p_data:{ reference, mode:config.mode, amount, currency:'UAH', status:String(payload.transactionStatus) } }) : await serverSupabase().rpc(credit?'xelay_apply_max_credit_event':support ? 'xelay_apply_support_event' : 'xelay_apply_billing_event', {
     p_reference: reference, p_mode: config.mode, p_fingerprint: fingerprint,
     p_status: String(payload.transactionStatus), p_amount: amount, p_currency: 'UAH',
     // The callback HMAC does not cover fee; never treat it as audited revenue.
@@ -216,15 +221,16 @@ export async function processVerifiedPayment(payload: Record<string, any>, expec
 export async function reconcileOwnedOrder(auth: NonNullable<Awaited<ReturnType<typeof authenticateRequest>>>, reference: unknown) {
   const config = billingConfiguration()
   if (!config.callbacksAvailable) throw new BillingError(503, 'Перевірку платежів ще не налаштовано.')
-  if (typeof reference !== 'string' || (!ORDER_REFERENCE.test(reference) && !SUPPORT_ORDER_REFERENCE.test(reference)&&!AI_CREDIT_REFERENCE.test(reference))) throw new BillingError(400, 'Оберіть своє замовлення для перевірки.')
+  if (typeof reference !== 'string' || (!ORDER_REFERENCE.test(reference) && !SUPPORT_ORDER_REFERENCE.test(reference)&&!AI_CREDIT_REFERENCE.test(reference)&&!OPPORTUNITIES_PLUS_REFERENCE.test(reference))) throw new BillingError(400, 'Оберіть своє замовлення для перевірки.')
   const support = SUPPORT_ORDER_REFERENCE.test(reference)
   const credit=AI_CREDIT_REFERENCE.test(reference)
-  const { data: order, error: orderError } = credit?await auth.service.rpc('xelay_max_credit_order_owned',{p_user_id:auth.user.id,p_reference:reference,p_mode:config.mode}):await auth.service.from(support ? 'support_orders' : 'billing_orders')
+  const plus=OPPORTUNITIES_PLUS_REFERENCE.test(reference)
+  const { data: order, error: orderError } = plus?await auth.service.rpc('xelay_opportunities_plus_service',{p_action:'owned',p_user_id:auth.user.id,p_data:{reference,mode:config.mode}}):credit?await auth.service.rpc('xelay_max_credit_order_owned',{p_user_id:auth.user.id,p_reference:reference,p_mode:config.mode}):await auth.service.from(support ? 'support_orders' : 'billing_orders')
     .select('order_reference').eq('order_reference', reference).eq('user_id', auth.user.id).eq('mode', config.mode).maybeSingle()
   if (orderError) throw new BillingError(503, 'Не вдалося перевірити замовлення. Спробуйте пізніше.')
   if (!order) throw new BillingError(404, 'Замовлення не знайдено у вашому акаунті.')
   // Database lock/cooldown applies across server instances and browser tabs.
-  const { data: claimed, error: claimError } = await auth.service.rpc(credit?'xelay_claim_max_credit_reconciliation':support ? 'xelay_claim_support_reconciliation' : 'xelay_claim_billing_reconciliation', {
+  const { data: claimed, error: claimError } = plus?await auth.service.rpc('xelay_opportunities_plus_service',{p_action:'claim',p_user_id:auth.user.id,p_data:{reference,mode:config.mode}}):await auth.service.rpc(credit?'xelay_claim_max_credit_reconciliation':support ? 'xelay_claim_support_reconciliation' : 'xelay_claim_billing_reconciliation', {
     p_user_id: auth.user.id, p_reference: reference, p_mode: config.mode,
   })
   if (claimError) throw new BillingError(503, 'Повторну перевірку ще не підключено. Спробуйте пізніше.')

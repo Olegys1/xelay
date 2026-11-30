@@ -14,7 +14,7 @@ function load(path, imports = {}, environment = {}) {
   const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
   vm.runInNewContext(compiled, { module, exports: module.exports, Buffer, URL, Date, Number, Math, JSON, process: { env: environment },
     fetch() { assert.fail('No real provider or database request is permitted') },
-    require(name) { if (Object.hasOwn(imports, name)) return imports[name]; if (name.startsWith('node:')) return native(name); throw Error('Unexpected import: ' + name) },
+    require(name) { if (name === '../src/lib/opportunities/plus.js' || name === '../../src/lib/opportunities/plus.js') return load('src/lib/opportunities/plus.ts');  if (Object.hasOwn(imports, name)) return imports[name]; if (name.startsWith('node:')) return native(name); throw Error('Unexpected import: ' + name) },
   })
   return module.exports
 }

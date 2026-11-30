@@ -1,0 +1,12 @@
+.op-admin-preview-bar{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:18px clamp(16px,3vw,48px);background:#fff8f1;color:#3e2e24;border-bottom:1px solid #e1cbbb}
+.op-admin-preview-bar>div{flex:1 1 320px}
+.op-admin-preview-bar strong{display:flex;align-items:center;gap:8px;font-size:15px}
+.op-admin-preview-bar p{max-width:780px;font-size:13px;line-height:1.6;margin:6px 0 0}
+.op-admin-preview-bar label{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.op-admin-preview-bar select,.op-admin-preview-bar button{min-height:44px;border:1px solid #cbb5a4;border-radius:10px;padding:10px 14px;background:#fff;color:inherit;font:inherit}
+.op-admin-preview-bar button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;cursor:pointer}
+.op-admin-preview-bar :is(button,select):focus-visible{outline:2px solid #8f3b28;outline-offset:3px}
+.dark .op-admin-preview-bar{background:#30261f;color:#f6e8db;border-color:#665144}
+.dark .op-admin-preview-bar :is(button,select){background:#211d1a;border-color:#836954}
+.dark .op-admin-preview-bar :is(button,select):focus-visible{outline-color:#f0b893}
+@media(max-width:600px){.op-admin-preview-bar{gap:12px}.op-admin-preview-bar label,.op-admin-preview-bar button{flex:1 1 100%;width:100%}.op-admin-preview-bar select{width:100%}}

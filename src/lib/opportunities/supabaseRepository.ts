@@ -1,4 +1,5 @@
 import { supabase } from '../supabase'
+import { opportunitiesFeature, coverBase64 } from './featureApi'
 import { privateDocumentPath } from './privateDocument'
 import { authEmailRedirect } from '../authEmail'
 import { registrationPrivacyFailure } from '../authRegistration'
@@ -62,6 +63,8 @@ function friendlyError(error: { message?: string } | null): Error {
 export function createSupabaseOpportunitiesRepository(): OpportunitiesRepository {
   return {
     mode: 'supabase',
+    async uploadCover(file, companyId) { return opportunitiesFeature('cover', { action: 'upload', companyId, name: file.name, mime: file.type, data: await coverBase64(file) }) },
+    async coverUrl(cover) { return URL.createObjectURL(await opportunitiesFeature('cover', { action: 'view', id: cover.id }, true)) },
     async conversation(id, signal) {
       const { data, error } = await supabase.rpc('xelay_opportunities_conversation', { p_id: id }).abortSignal(signal)
       if (error) throw friendlyError(error)

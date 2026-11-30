@@ -1,5 +1,6 @@
 import { blankResumeReview, employerResume, resumeSubmissionIssues } from './resumeWorkflow'
 import { emptyResume } from './types'
+import { checkCoverFile } from './featureApi'
 import { organizationVerificationIssues, organizationOfferIssues } from './organizations'
 import { createCareerFixtures, LOCAL_ACTORS, LOCAL_WORKSPACE_KEY, LOCAL_APPROVED_STUDENT_ID, seedApprovedStudentPreview } from './fixtures'
 import type { LocalCareerStore } from './fixtures'
@@ -14,7 +15,7 @@ const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Da
 const dates = (start: string, end: string) => { if (!validDate(start) || !validDate(end) || start > end) fail('Перевір початок і завершення періоду.') }
 const nowIso = () => new Date().toISOString()
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
-function readStore(): LocalCareerStore {
+function readBrowserStore(): LocalCareerStore {
   const raw = localStorage.getItem(LOCAL_WORKSPACE_KEY)
   if (!raw) { const initial = createCareerFixtures(); localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(initial)); return initial }
   try { const value = JSON.parse(raw) as LocalCareerStore; if (value.schema !== 1 || !Array.isArray(value.companies) || !value.resumes) fail('Несумісний локальний приклад. Скористайся кнопкою «Скинути приклад».'); value.resumeReviews ||= {}; value.recruiterSubscriptions ||= []; value.companies.forEach(c => c.revision ||= 1); value.opportunities.forEach(o => o.revision ||= 1); value.campaigns.forEach(c => c.revision ||= 1); return value } catch { return fail('Не вдалося прочитати локальний приклад. Скористайся кнопкою «Скинути приклад».') }
@@ -26,7 +27,16 @@ async function fileStorage(id: string, blob?: Blob): Promise<Blob | null> {
 }
 export async function resetLocalOpportunities() { localStorage.removeItem(LOCAL_WORKSPACE_KEY); const db = await openFileDb(); await new Promise<void>((resolve, reject) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').clear(); tx.oncomplete = () => { db.close(); resolve() }; tx.onerror = () => { db.close(); reject(new Error('Не вдалося очистити файли прикладу.')) } }) }
 
-export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium = false, fresh = false, approvedStudent = false): OpportunitiesRepository {
+export interface PreviewStorage {
+  read: () => LocalCareerStore;
+  write: (store: LocalCareerStore) => void;
+  file: (id: string, blob?: Blob) => Promise<Blob | null>;
+}
+
+export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium = false, fresh = false, approvedStudent = false, storage?: PreviewStorage): OpportunitiesRepository {
+  const readStore = storage?.read ?? readBrowserStore
+  const writeStore = storage?.write ?? ((store: LocalCareerStore) => localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(store)))
+  const storeFile = storage?.file ?? fileStorage
   const identity = { ...LOCAL_ACTORS[role], ...(fresh && (role === 'company' || role === 'school') ? { id: role === 'school' ? '10000000-0000-4000-8000-000000000007' : '10000000-0000-4000-8000-000000000006', name: 'Представник організації' } : {}), ...(role === 'student' && approvedStudent ? { id: LOCAL_APPROVED_STUDENT_ID } : {}), premium }
   const member = (store: LocalCareerStore, companyId: string, recruiting = false) => identity.role === 'admin' || store.members.some(m => m.companyId === companyId && m.userId === identity.id && m.status === 'accepted' && (recruiting ? m.role !== 'editor' : m.role !== 'recruiter'))
   const owner = (store: LocalCareerStore, companyId: string) => identity.role === 'admin' || store.companies.some(c => c.id === companyId && c.ownerId === identity.id)
@@ -65,7 +75,7 @@ export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium 
   const validateFile = (store: LocalCareerStore, file: CareerFile | null, kind: CareerFile['kind']) => { if (!file) return null; const canonical = store.files.find(f => f.id === file.id && f.ownerId === identity.id && f.kind === kind && f.path === file.path); if (!canonical) return fail('Прикріпи файл зі свого пристрою повторно.'); return clone(canonical) }
   const notify = (store: LocalCareerStore, userId: string, title: string, body: string) => { store.notifications.unshift({ id: crypto.randomUUID(), userId, title, body, read: false, createdAt: new Date().toISOString() }) }
   return {
-    mode: 'local', async load() { const store = readStore(); if (role === 'student' && approvedStudent && seedApprovedStudentPreview(store)) localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(store)); return snapshot(store) },
+    mode: 'local', async load() { const store = readStore(); if (role === 'student' && approvedStudent && seedApprovedStudentPreview(store)) writeStore(store); return snapshot(store) },
     async execute(command: WorkspaceCommand) {
       const store = readStore(); const now = new Date().toISOString()
       if (identity.role === 'student' && !store.resumeReviews?.[identity.id]?.approvedResume && ['saved.toggle','hidden.toggle','report.submit','event.record','entry.reserve'].includes(command.type)) fail('Спочатку дочекайся схвалення резюме.')
@@ -127,7 +137,7 @@ export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium 
         case 'company.invite': { if (!owner(store, command.companyId)) fail('Запрошувати команду може власник.'); const email = command.email.trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Вкажи коректну пошту.'); if (store.members.some(m => m.companyId === command.companyId && m.email === email && m.status !== 'revoked')) fail('Таке запрошення вже існує.'); const userId = email === 'student@example.com' ? LOCAL_ACTORS.student.id : email === 'company@example.com' ? LOCAL_ACTORS.company.id : ''; store.members.push({ id: crypto.randomUUID(), companyId: command.companyId, userId, email, role: command.role, status: 'pending' }); if (userId) notify(store, userId, 'Запрошення до команди компанії', `Компанія «${company(store, command.companyId).name}» запрошує тебе. Прийняти його можна в кабінеті компанії.`); break }
         case 'company.member': { const m = store.members.find(m => m.id === command.id) || fail('Запрошення не знайдено.'); if (m.role === 'owner') fail('Власника не можна видалити.'); if (command.status === 'accepted' ? m.userId !== identity.id || m.status !== 'pending' : !owner(store, m.companyId) && m.userId !== identity.id) fail('Немає доступу до цього запрошення.'); m.status = command.status; break }
         case 'opportunity.save': {
-          const o = clone(command.opportunity); if (company(store, o.companyId).kind === 'school' ? o.kind !== 'course' : !['job', 'internship'].includes(o.kind)) fail('Оберіть пропозицію для свого типу організації.'); const existing = store.opportunities.find(x => x.id === o.id); if (!member(store, o.companyId) || existing && existing.companyId !== o.companyId) fail('Немає права змінювати це оголошення.'); required(o.title, 'Назва', 180); required(o.summary, 'Короткий опис', 500); url(o.externalUrl); if (o.deadline && !validDate(o.deadline) || o.startsAt && !validDate(o.startsAt)) fail('Перевір дати.'); if (o.files.length > 5) fail('Можна прикріпити до 5 PDF-файлів.'); o.files.forEach(f => { if (!existing?.files.some(x => x.id === f.id)) validateFile(store, f, 'opportunity') }); if (existing && o.revision !== existing.revision) fail('Матеріал уже змінився. Перезавантаж його.'); if (existing && ['pending', 'closed'].includes(existing.status)) fail('Публікацію вже надіслано на перевірку або завершено.'); o.revision = (existing?.revision || 0) + 1; o.status = 'draft'; o.reviewNote = ''; o.createdAt = existing?.createdAt || now; if (existing) Object.assign(existing, o); else store.opportunities.push(o); break
+          const o = clone(command.opportunity); if (o.cover && !store.files.some(f => f.id === o.cover?.id && f.path === o.companyId + '/' + o.cover.id && f.mime.startsWith('image/'))) fail('Обкладинка належить іншій організації або відсутня.'); if (company(store, o.companyId).kind === 'school' ? !['course', 'event'].includes(o.kind) : !['job', 'internship', 'event'].includes(o.kind)) fail('Оберіть пропозицію для свого типу організації.'); const existing = store.opportunities.find(x => x.id === o.id); if (!member(store, o.companyId) || existing && existing.companyId !== o.companyId) fail('Немає права змінювати це оголошення.'); required(o.title, 'Назва', 180); required(o.summary, 'Короткий опис', 500); url(o.externalUrl); if (o.deadline && !validDate(o.deadline) || o.startsAt && !validDate(o.startsAt)) fail('Перевір дати.'); if (o.files.length > 5) fail('Можна прикріпити до 5 PDF-файлів.'); o.files.forEach(f => { if (!existing?.files.some(x => x.id === f.id)) validateFile(store, f, 'opportunity') }); if (existing && o.revision !== existing.revision) fail('Матеріал уже змінився. Перезавантаж його.'); if (existing && ['pending', 'closed'].includes(existing.status)) fail('Публікацію вже надіслано на перевірку або завершено.'); o.revision = (existing?.revision || 0) + 1; o.status = 'draft'; o.reviewNote = ''; o.createdAt = existing?.createdAt || now; if (existing) Object.assign(existing, o); else store.opportunities.push(o); break
         }
         case 'opportunity.submit': { const o = opportunity(store, command.id); if (!member(store, o.companyId)) fail('Немає доступу.'); if (company(store, o.companyId).status !== 'approved') fail('Спочатку дочекайся перевірки компанії.'); required(o.description, 'Опис'); const issues = organizationOfferIssues(o); if (issues.length) fail(issues.join(' ')); if (o.applicationMode === 'external') required(o.externalUrl, 'Посилання для відгуку'); if (!['draft', 'changes', 'rejected'].includes(o.status)) fail('Оголошення вже на перевірці або опубліковане.'); o.revision += 1; o.status = 'pending'; notify(store, LOCAL_ACTORS.admin.id, 'Нова можливість на перевірці', o.title); break }
         case 'opportunity.review': { const o = opportunity(store, command.id); if (command.status === 'closed' || command.status === 'paused') { if (!member(store, o.companyId)) fail('Немає доступу.'); } else admin(); if (command.status === 'approved' && company(store, o.companyId).status !== 'approved') fail('Спочатку схвали компанію.'); if (command.status === 'changes' || command.status === 'rejected') required(command.note, 'Причина'); if (command.expectedRevision !== o.revision) fail('Матеріал змінився після відкриття. Переглянь актуальну версію.'); o.revision += 1; o.status = command.status; o.reviewNote = command.note; notify(store, company(store, o.companyId).ownerId, 'Статус можливості оновлено', o.title + (command.note ? `: ${command.note}` : '')); break }
@@ -154,19 +164,36 @@ export function createLocalOpportunitiesRepository(role: WorkspaceRole, premium 
       }
       if (!['event.record', 'saved.toggle', 'hidden.toggle', 'notification.read', 'preferences.save'].includes(command.type)) store.audit.unshift({ id: crypto.randomUUID(), actorId: identity.id, action: command.type, entityId: 'id' in command ? command.id : 'companyId' in command ? command.companyId : '', note: 'Локальна демонстраційна дія', createdAt: now })
       if (store.audit.length > 500) store.audit.length = 500
-      localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(store)); return snapshot(store)
+      writeStore(store); return snapshot(store)
+    },
+    async uploadCover(file, companyId) {
+      const store = readStore()
+      if (company(store, companyId).ownerId !== identity.id && !store.members.some(m => m.companyId === companyId && m.userId === identity.id && m.status === 'accepted' && ['owner', 'editor'].includes(m.role))) fail('Обкладинку додає власник або редактор організації.')
+      checkCoverFile(file)
+      const id = crypto.randomUUID()
+      const metadata: CareerFile = { id, name: file.name.slice(0, 160), ownerId: identity.id, kind: 'opportunity', mime: file.type, size: file.size, path: companyId + '/' + id }
+      await storeFile(id, file); store.files.push(metadata); writeStore(store)
+      return { id, name: metadata.name, companyId }
+    },
+    async coverUrl(cover) {
+      const store = readStore(), registered = store.files.find(f => f.id === cover.id && f.path === cover.companyId + '/' + cover.id)
+      const allowed = member(store, cover.companyId) || identity.role === 'admin' || store.opportunities.some(o => o.cover?.id === cover.id && o.status === 'approved' && company(store,o.companyId).status === 'approved' && store.resumeReviews?.[identity.id]?.approvedResume)
+      if (!registered || !allowed) return fail('Обкладинка недоступна.')
+      const blob = await storeFile(cover.id)
+      if (!blob) return fail('Обкладинку не знайдено у цьому браузері.')
+      return URL.createObjectURL(blob)
     },
     async upload(file, kind) {
       if (kind === 'resume') student(); else if (!readStore().members.some(m => m.userId === identity.id && m.status === 'accepted' && m.role !== 'recruiter') && identity.role !== 'admin') fail('Файли оголошень додає команда компанії.')
       if (file.size < 5 || file.size > 10 * 1024 * 1024 || !file.name.toLowerCase().endsWith('.pdf') || !['application/pdf', ''].includes(file.type)) fail('Додай PDF-файл розміром до 10 МБ.')
       const signature = new TextDecoder().decode(await file.slice(0, 5).arrayBuffer()); if (signature !== '%PDF-') fail('Цей файл не схожий на PDF.')
       const id = crypto.randomUUID(); const metadata: CareerFile = { id, ownerId: identity.id, kind, name: file.name.slice(0, 160), size: file.size, mime: 'application/pdf', path: `${identity.id}/${kind}/${id}.pdf` }
-      await fileStorage(id, file); const store = readStore(); store.files.push(metadata); localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify(store)); return metadata
+      await storeFile(id, file); const store = readStore(); store.files.push(metadata); writeStore(store); return metadata
     },
     async fileUrl(file) {
       const store = readStore(); const registered = store.files.find(f => f.id === file.id && f.path === file.path) || fail('Файл не знайдено.')
       const allowed = registered.ownerId === identity.id || (identity.role === 'admin' && registered.kind === 'resume' && Object.entries(store.resumeReviews || {}).some(([id, review]) => review.status === 'pending' && (store.resumes[id]?.file?.id === registered.id || store.resumes[id]?.credentials?.some(c => c.file?.id === registered.id)))) || store.applications.some(a => a.status !== 'withdrawn' && a.resumeSnapshot.file?.id === registered.id && member(store, a.companyId, true) && identity.role !== 'admin') || store.opportunities.some(o => o.files.some(f => f.id === registered.id) && (o.status === 'approved' && company(store, o.companyId).status === 'approved' || member(store, o.companyId)))
-      if (!allowed) fail('Немає доступу до цього файлу.'); const blob = await fileStorage(registered.id); if (!blob) return fail('Файл відсутній у цьому браузері. Додай його повторно.'); const objectUrl = URL.createObjectURL(blob); setTimeout(() => URL.revokeObjectURL(objectUrl), 60000); return objectUrl
+      if (!allowed) fail('Немає доступу до цього файлу.'); const blob = await storeFile(registered.id); if (!blob) return fail('Файл відсутній у цьому браузері. Додай його повторно.'); const objectUrl = URL.createObjectURL(blob); setTimeout(() => URL.revokeObjectURL(objectUrl), 60000); return objectUrl
     },
   }
 }

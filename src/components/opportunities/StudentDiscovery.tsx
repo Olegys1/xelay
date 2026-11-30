@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import './OfferTypography.css'
 import type { PointerEvent, RefObject } from 'react'
 import { ArrowRight, ArrowUpRight, Bookmark, CalendarDays, Check, Clock3, Columns2, Layers, MapPin, Plus, Sparkles } from 'lucide-react'
@@ -13,8 +13,9 @@ import coursePages from '../../assets/opportunities/course-pages.webp'
 import courseLeaf from '../../assets/opportunities/course-leaf.webp'
 import eventTickets from '../../assets/opportunities/event-ticket-pair.webp'
 import ticketStub from '../../assets/opportunities/event-ticket-stub.webp'
-import courseCover from '../../assets/opportunities/course-cover.webp'
-import eventCover from '../../assets/opportunities/event-cover.webp'
+import { OpportunityCover } from './OpportunityCover'
+import { OpportunitiesPlus } from './OpportunitiesPlus'
+import { useOpportunities } from './OpportunitiesContext'
 
 const directions = [
   { kind: 'job', title: 'Вакансії', image: workObject, movingPart: null },
@@ -79,7 +80,7 @@ export function DiscoveryCard({ item, company, promoted, expired, saved, busy, c
   const deadline = showDeadline && item.deadline && <span className="od-due"><CalendarDays size={13} aria-hidden="true" />{expired ? 'Термін минув' : 'Відгук до'} <time dateTime={item.deadline}>{dateLabel(item.deadline)}</time></span>
   if (!work) return <article ref={elementRef} className={'op-student-card od-story od-story-' + item.kind}>
     <button type="button" className="od-poster" onClick={onOpen} aria-label={'Детальніше: ' + item.title}>
-      <img src={course ? courseCover : eventCover} width={880} height={439} loading="lazy" alt="" />
+      {item.cover && <span className="od-poster-media" aria-hidden="true"><OpportunityCover cover={item.cover} /></span>}
       <span className="od-poster-type">{course ? <Layers size={14} /> : <CalendarDays size={14} />}{kind}{tags}</span>
       <h3>{item.title}</h3><span className="od-poster-arrow"><ArrowUpRight size={17} /></span>
     </button>
@@ -111,33 +112,20 @@ export function DiscoveryCard({ item, company, promoted, expired, saved, busy, c
 export function DiscoveryComparison({ items, companies, weeklyLessons, preview, onClose }: {
   items: Opportunity[]; companies: Map<string, Company>; weeklyLessons?: readonly WeeklyLesson[]; preview: boolean; onClose: () => void
 }) {
-  const [advice, setAdvice] = useState(false)
-  const [priority, setPriority] = useState<'classes' | 'remote' | 'pay' | null>(null)
-  const [allowUnknown, setAllowUnknown] = useState<boolean | null>(null)
+  const { profileSeed } = useOpportunities()
   const fields = [
     ['Оплата', offeredPay], ['Графік', workingHours], ['Формат', (it: Opportunity) => discoveryFormats[it.format]],
     ['Досвід', (it: Opportunity) => it.experience || 'Не вказано'],
     ...(weeklyLessons ? [['Мої пари', (it: Opportunity) => compareWeek(it.schedule, weeklyLessons)?.label || 'Потрібні точні години']] as const : []),
     ['Відгук до', (it: Opportunity) => it.deadline ? dateLabel(it.deadline) : 'Не вказано']
   ] as const
-  const numericPay = (it: Opportunity) => /\d/.test(it.compensation)
-  const suggested = !priority || allowUnknown === null ? [] : items.filter(it => {
-    const matched = compareWeek(it.schedule, weeklyLessons)
-    if (!allowUnknown && (!numericPay(it) || !matched)) return false
-    return priority === 'classes' ? matched?.clear === true : priority === 'remote' ? it.format === 'remote' : numericPay(it)
-  })
   return <CareerModal portal wide title="Порівняння пропозицій" onClose={onClose}>
     <div className="od-comparison-scroll" role="region" aria-label="Умови обраних пропозицій" tabIndex={0}><table className="od-comparison-table">
       <thead><tr><th scope="col">Умови</th>{items.map(it => <th scope="col" key={it.id}><small>{companies.get(it.companyId)?.name}</small>{it.title}</th>)}</tr></thead>
       <tbody>{fields.map(([label,value]) => <tr key={label}><th scope="row">{label}</th>{items.map(it => <td key={it.id}>{value(it)}</td>)}</tr>)}</tbody>
     </table></div>
-    {preview && <section className="od-advice"><div className="od-advice-title"><Sparkles size={19}/><strong>Можливості+</strong><small>Демо підбору</small></div>
-      {!advice ? <button type="button" className="od-advice-action" onClick={() => setAdvice(true)}>Підібрати зі списку <ArrowRight size={15}/></button> : <>
-        <fieldset><legend>Що для тебе найважливіше?</legend>{([['classes','Встигати на пари'],['remote','Працювати дистанційно'],['pay','Знати суму оплати']] as const).map(([value,label]) => <button type="button" key={value} aria-pressed={priority===value} onClick={() => {setPriority(value);setAllowUnknown(null)}}>{label}</button>)}</fieldset>
-        {priority && <fieldset><legend>Розглядати оголошення, де ще треба уточнити оплату або години?</legend>{[true,false].map(value => <button type="button" key={String(value)} aria-pressed={allowUnknown===value} onClick={() => setAllowUnknown(value)}>{value ? 'Так, можу запитати' : 'Лише з відомими умовами'}</button>)}</fieldset>}
-        {allowUnknown !== null && <div className="od-advice-result" aria-live="polite">{suggested.length ? suggested.map(it => <p key={it.id}><strong>{it.title}</strong>{priority === 'classes' ? workingHours(it) : priority === 'remote' ? discoveryFormats[it.format] : offeredPay(it)} · {compareWeek(it.schedule,weeklyLessons)?.label || 'Точні години варто уточнити'}</p>) : <p>Серед обраних пропозицій немає підтвердженого збігу з цими умовами.</p>}</div>}
-      </>}
-    </section>}
+    {profileSeed?.timetableNote && <p className="op-student-muted">{profileSeed.timetableNote}</p>}
+    <OpportunitiesPlus items={items} weeklyLessons={weeklyLessons} preview={preview} />
   </CareerModal>
 }
 

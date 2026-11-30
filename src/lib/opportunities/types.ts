@@ -13,6 +13,7 @@ export interface Company {
   logo: string; color: string; status: ReviewStatus; partner: boolean; reviewNote: string; createdAt: string;
 }
 export interface Opportunity {
+  cover?: OpportunityCoverFile | null;
   syllabus?: string; instructors?: string; schedule?: string;
   id: string; revision: number; companyId: string; kind: OpportunityKind; title: string; summary: string; description: string;
   requirements: string; benefits: string; city: string; format: 'remote' | 'office' | 'hybrid'; employment: string;
@@ -107,7 +108,11 @@ export type WorkspaceCommand =
   | { type: 'preferences.save'; preferences: CareerPreferences }
   | { type: 'settings.save'; settings: WorkspaceSettings }
 
+export type OpportunityCoverFile = { id: string; name: string; companyId: string }
+
 export interface OpportunitiesRepository {
+  uploadCover(file: File, companyId: string): Promise<OpportunityCoverFile>;
+  coverUrl(cover: OpportunityCoverFile): Promise<string>;
   readonly mode: 'local' | 'supabase';
   load(): Promise<WorkspaceSnapshot>;
   conversation?(id: string, signal: AbortSignal): Promise<CareerApplication | null>;

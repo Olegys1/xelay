@@ -1,7 +1,7 @@
 import type { CareerResume, Opportunity } from './types'
 
 export const discoveryFormats = { office: 'На місці', remote: 'Дистанційно', hybrid: 'Гібридно' }
-export type WeeklyLesson = { day: number; start: string; end: string }
+export type WeeklyLesson = { day: number; start: string; end: string; date?: string; from?: string; until?: string }
 export type WeekMatch = { clear: boolean; label: string }
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
 const clockPattern = '(?:[01]?\\d|2[0-3]):[0-5]\\d'
@@ -38,9 +38,9 @@ export function compareWeek(schedule: string | undefined, lessons?: readonly Wee
   for (const lesson of lessons) {
     const onDay = range ? lesson.day >= dayNumbers[0] && lesson.day <= dayNumbers[1] : dayNumbers.includes(lesson.day)
     if (onDay && start < minutes(lesson.end) && minutes(lesson.start) < end)
-      return { clear: false, label: `${weekdays[lesson.day - 1]} · збіг із парою ${lesson.start}–${lesson.end}` }
+      return { clear: false, label: `${lesson.date ? lesson.date.split('-').reverse().join('.') : weekdays[lesson.day - 1]} · збіг із парою ${lesson.start}–${lesson.end}` }
   }
-  return { clear: true, label: 'Без збігів із парами' }
+  return { clear: true, label: lessons[0]?.until ? `Без збігів до ${lessons[0].until.split('-').reverse().join('.')}` : 'Без збігів із парами' }
 }
 
 export function interestRank(item: Opportunity, resume: CareerResume | null, directions: string[]) {

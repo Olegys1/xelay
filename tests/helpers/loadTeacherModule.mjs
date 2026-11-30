@@ -13,7 +13,7 @@ export function teacherModuleLoader(overrides={}){
   const module={exports:{}};cache.set(absolute,module)
   const code=ts.transpileModule(readFileSync(absolute,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText
   const globals={module,exports:module.exports,Buffer,TextEncoder,TextDecoder,structuredClone,AbortController,AbortSignal,Response,URL,Set,Map,Promise,Date,Number,JSON,atob,btoa,setTimeout,clearTimeout,process:{env:{}},fetch:()=>{throw Error('Live network forbidden')},...overrides}
-  globals.require=name=>{if(name==='@supabase/supabase-js')return{createClient(){throw Error('Inject synthetic database')}};if(name.endsWith('/supabase')||name==='./supabase')return{supabase:{auth:{async getSession(){return{data:{session:null},error:null}}}}};if(name.startsWith('.'))return load(path.resolve(path.dirname(absolute),name.replace(/\.js$/,''))+'.ts');return native(name)}
+  globals.require=name=>{if(name==='@supabase/supabase-js')return{createClient:overrides.supabaseClientFactory||function(){throw Error('Inject synthetic database')}};if(name.endsWith('/supabase')||name==='./supabase')return{supabase:{auth:{async getSession(){return{data:{session:null},error:null}}}}};if(name.startsWith('.'))return load(path.resolve(path.dirname(absolute),name.replace(/\.[jt]s$/,''))+'.ts');return native(name)}
   vm.runInNewContext(code,globals,{filename:absolute});return module.exports
  }
  return load

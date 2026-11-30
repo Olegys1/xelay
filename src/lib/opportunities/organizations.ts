@@ -35,7 +35,8 @@ export function organizationOfferIssues(offer: Opportunity): string[] {
   const issues: string[] = []
   if (offer.description.trim().length < 20) issues.push('Додайте змістовний опис: від 20 символів.')
   if (!offer.compensation.trim()) issues.push(offer.kind === 'course' ? 'Вкажіть повну вартість або «Безкоштовно».' : 'Вкажіть оплату або прямо зазначте її відсутність.')
-  if (offer.kind !== 'course' && offer.paid === 'unspecified') issues.push('Позначте, чи оплачується робота або стажування.')
+  if (['job', 'internship'].includes(offer.kind) && offer.paid === 'unspecified') issues.push('Позначте, чи оплачується робота або стажування.')
+  if (offer.kind === 'event' && (!offer.startsAt || !offer.city.trim() && offer.format !== 'remote')) issues.push('Вкажіть дату події та місце або онлайн-формат.')
   if (offer.kind === 'course' && (!(offer.syllabus || '').trim() || !(offer.instructors || '').trim() || !(offer.schedule || '').trim() || !offer.employment.trim())) issues.push('Додайте програму, викладачів, тривалість і розклад курсу.')
   return issues
 }

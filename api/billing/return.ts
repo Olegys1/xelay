@@ -1,3 +1,4 @@
+import { OPPORTUNITIES_PLUS_REFERENCE } from '../../src/lib/opportunities/plus.js'
 import { privateResponse, serverSupabase } from '../../server/billing.js'
 import { SUPPORT_ORDER_REFERENCE } from '../../src/lib/teamSupport.js'
 import {AI_CREDIT_REFERENCE} from '../../server/student-learning/aiCreditPrices.js'
@@ -14,6 +15,7 @@ export default async function handler(req: any, res: any) {
   }
   let destination = '/subscription?payment=returned'
   const reference = req.query?.orderReference
+  if(typeof reference==='string'&&OPPORTUNITIES_PLUS_REFERENCE.test(reference)) destination='/opportunities?plus=returned&orderReference='+encodeURIComponent(reference)
   if(typeof reference==='string'&&AI_CREDIT_REFERENCE.test(reference))destination=`/learning?payment=returned&orderReference=${encodeURIComponent(reference)}`
   if (typeof reference === 'string' && SUPPORT_ORDER_REFERENCE.test(reference)) {
     // This is a navigation hint only; the support page checks ownership and status.

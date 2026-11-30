@@ -12,7 +12,7 @@ function load(file, imports = {}, globals = {}) {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, {
     module, exports: module.exports, Buffer, URL, Date, Number, Math, JSON, AbortController, Response, setTimeout, clearTimeout,
     fetch() { throw Error('External network forbidden') }, ...globals,
-    require(name) { if (Object.hasOwn(imports, name)) return imports[name]; if (name.startsWith('node:')) return native(name); throw Error('Unexpected import ' + name) },
+    require(name) { if (name === '../src/lib/opportunities/plus.js' || name === '../../src/lib/opportunities/plus.js') return load('src/lib/opportunities/plus.ts');  if (Object.hasOwn(imports, name)) return imports[name]; if (name.startsWith('node:')) return native(name); throw Error('Unexpected import ' + name) },
   })
   return module.exports
 }
