@@ -846,6 +846,7 @@ export const CORE_TESTS = Object.freeze([
   'tests/opportunities-cover.test.mjs',
   'tests/opportunities-plus-database.test.mjs',
   'tests/opportunities-plus-http.test.mjs',
+  'tests/opportunities-isolated-qa.test.mjs',
   'tests/opportunities-plus-model.test.mjs',
   'tests/opportunities-timetable.test.mjs',
   'scripts/security/teaching-managed-seb.test.mjs',

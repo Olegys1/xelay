@@ -5,6 +5,7 @@ import { OPPORTUNITIES_PLUS_REFERENCE, type PlusPreferences } from '../src/lib/o
 import type { Opportunity, WorkspaceSnapshot } from '../src/lib/opportunities/types.js'
 import type { WeeklyLesson } from '../src/lib/opportunities/studentDiscovery.js'
 import { callPlusModel, plusModelRequest } from './opportunitiesPlusModel.js'
+import { opportunitiesQaConfiguration } from './billing.js'
 
 export async function handleOpportunitiesPlus(req: any, res: any) {
   privateResponse(res)
@@ -14,10 +15,18 @@ export async function handleOpportunitiesPlus(req: any, res: any) {
     if (process.env.OPPORTUNITIES_PLUS_ENABLED !== 'true') throw new BillingError(503, 'Можливості+ готуємо до запуску. Звичайне порівняння вже доступне.')
     const auth = await authenticateRequest(req)
     if (!auth) throw new BillingError(401, 'Увійдіть до акаунта.')
-    const body = requestBody(req), config = billingConfiguration(), mode = config.mode
+    const body = requestBody(req)
+    let config = billingConfiguration(), mode = config.mode
     if (!['live', 'test'].includes(mode) || mode === 'test' && (process.env.BILLING_TEST_ISOLATED !== 'true' || process.env.VERCEL_ENV === 'production')) throw new BillingError(503, 'Сервіс ще не налаштовано.')
-    const state = await auth.userClient.rpc('xelay_opportunities_plus_state', { p_mode: mode })
+    let state = await auth.userClient.rpc('xelay_opportunities_plus_state', { p_mode: mode })
     if (state.error) throw new BillingError(403, 'Потрібні чинний вхід і схвалене резюме.')
+    // Only the private, expiring database allowlist can select the test merchant.
+    // No request field, profile metadata, cookie or query parameter enables it.
+    if (state.data?.qaTest === true && mode === 'live') {
+      config = opportunitiesQaConfiguration(config); mode = 'test'
+      state = await auth.userClient.rpc('xelay_opportunities_plus_state', { p_mode: mode })
+      if (state.error || state.data?.qaTest !== true) throw new BillingError(403, 'Строк службової перевірки завершено.')
+    }
     const service = async (action: string, data: Record<string, unknown>) => {
       const result = await auth.service.rpc('xelay_opportunities_plus_service', { p_action: action, p_user_id: auth.user.id, p_data: { ...data, mode } })
       if (result.error) {
@@ -29,13 +38,13 @@ export async function handleOpportunitiesPlus(req: any, res: any) {
     if (body.action === 'state') return res.status(200).json(state.data)
     if (body.action === 'reconcile') {
       if (!OPPORTUNITIES_PLUS_REFERENCE.test(String(body.reference))) throw new BillingError(400, 'Оберіть своє замовлення.')
-      return res.status(200).json(await reconcileOwnedOrder(auth, body.reference))
+      return res.status(200).json(await reconcileOwnedOrder(auth, body.reference, config))
     }
     if (body.action === 'checkout') {
       if (!legalMerchant.ready || !config.checkoutAvailable || !process.env.OPENAI_API_KEY) throw new BillingError(503, 'Оплата ще недоступна.')
       if (body.termsAccepted !== true || body.termsVersion !== LEGAL_TERMS_VERSION) throw new BillingError(400, 'Підтвердьте умови оплати.')
       const order = await service('order', { termsVersion: LEGAL_TERMS_VERSION })
-      return res.status(200).json({ checkout: signedCheckout(order, auth.user, { kind: 'opportunities' }) })
+      return res.status(200).json({ checkout: signedCheckout(order, auth.user, { kind: 'opportunities' }, config) })
     }
     if (body.action !== 'compare' || body.consent !== true) throw new BillingError(400, 'Підтвердьте передачу обраних умов і навичок помічнику.')
     if (!process.env.OPENAI_API_KEY) throw new BillingError(503, 'Помічник тимчасово недоступний.')
