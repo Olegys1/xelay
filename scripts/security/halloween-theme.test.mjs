@@ -48,7 +48,7 @@ test('seasonal choices are specific to the 2026 campaign and cannot be recorded 
 
 function runBootstrap({saved=null,base=null,dark=false,now=start,blocked=false,writeBlocked=false,mediaBlocked=false,selected=null,preference=null,details=false}={}){
   const root={dataset:{},style:{},classList:{toggle(name,value){root.className=name;root.dark=value}}}
-  const values={xelay_theme:saved,xelay_theme_base:base,xelay_halloween_2026_theme_choice:selected,xelay_theme_preference_v2:preference}
+  const values={xelay_theme:saved,xelay_theme_base:base,xelay_halloween_2026_theme_choice:selected,xelay_theme_preference_v2:saved,xelay_theme_preference_v3:preference}
   class Clock extends Date {static now(){return now}}
   vm.runInNewContext(bootstrap,{
     document:{documentElement:root},Date:Clock,
@@ -64,13 +64,13 @@ test('prepaint agrees with preference resolver at all daily and seasonal boundar
   const daily={exports:{}}
   vm.runInNewContext(ts.transpileModule(await read('src/lib/dailyTheme.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:daily,exports:daily.exports,require:()=>model,Date})
   const times=[start,end,...[0,6,7,12,18,19,23].map(hour=>new Date(2026,10,26,hour).getTime())]
-  for(const now of times)for(const preference of [null,'auto','light','dark','halloween','bad'])for(const saved of ['dark','light','halloween']){
+  for(const now of times)for(const preference of [null,'auto','light','dark','winter-light','winter-dark','halloween','bad'])for(const saved of ['dark','light','halloween']){
     const expected=daily.exports.resolveThemePreference(daily.exports.parseThemePreference(preference),now)
     assert.deepEqual(runBootstrap({now,preference,saved}),{theme:expected,dark:expected!=='light',colorScheme:expected==='light'?'light':'dark'})
   }
   for(const hour of [6,7,18,19,23]){
-    const now=new Date(2026,10,26,hour).getTime(),expected=hour>=7&&hour<19?'light':'dark'
-    assert.equal(runBootstrap({now,blocked:true}).theme,expected)
+    const now=new Date(2026,10,26,hour).getTime()
+    assert.equal(runBootstrap({now,blocked:true}).theme,'dark')
     const boundary=daily.exports.nextDailyThemeBoundary(now)
     assert.ok(boundary>now);assert.ok(boundary-now<=24*60*60*1000)
     assert.equal(new Date(boundary).getMinutes(),0)
@@ -79,9 +79,9 @@ test('prepaint agrees with preference resolver at all daily and seasonal boundar
 })
 test('prepaint respects the new manual preference and ignores legacy resolved theme',()=>{
   const now=new Date(2026,10,26,12).getTime()
-  assert.equal(runBootstrap({now,saved:'dark'}).theme,'light')
+  assert.equal(runBootstrap({now,saved:'light'}).theme,'dark')
   const result=runBootstrap({now,preference:'dark',details:true})
-  assert.equal(result.presentation.theme,'dark');assert.equal(result.values.xelay_theme_preference_v2,'dark')
+  assert.equal(result.presentation.theme,'dark');assert.equal(result.values.xelay_theme_preference_v3,'dark')
   assert.equal(runBootstrap({now,preference:'dark',writeBlocked:true}).theme,'dark')
 })
 test('production uses real time and the visual fixture stays isolated',async()=>{

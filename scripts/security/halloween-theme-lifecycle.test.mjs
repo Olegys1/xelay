@@ -79,15 +79,18 @@ function provider({now=start-1,values={},dark=false,readBlocked=false,writeBlock
   }
 }
 
-const pref='xelay_theme_preference_v2'
+const pref='xelay_theme_preference_v3'
 const at=(hour,minute=0)=>new Date(2026,10,26,hour,minute,0,0).getTime()
-test('new and existing users start in auto; old choices migrate once',()=>{
-  for(const saved of [undefined,'light','dark','halloween']){
-    const app=provider({now:at(6,59),values:{xelay_theme:saved}})
-    assert.equal(app.value.preference,'auto');assert.equal(app.value.theme,'dark')
-    app.advance(at(7));assert.equal(app.value.theme,'light')
+test('new and existing users start in winter dark once; later manual choices persist',()=>{
+  for(const saved of [undefined,'auto','light','dark','winter-light','winter-dark','halloween']){
+    const app=provider({now:at(6,59),values:{xelay_theme:saved,xelay_theme_preference_v2:saved}})
+    assert.equal(app.value.preference,'winter-dark');assert.equal(app.value.theme,'dark')
+    app.advance(at(7));assert.equal(app.value.theme,'dark')
     app.advance(at(19));assert.equal(app.value.theme,'dark')
-    assert.equal(app.timers.size,1)
+    assert.equal(app.values[pref],'winter-dark')
+    app.choose('light')
+    const reopened=provider({now:at(23),values:app.values})
+    assert.equal(reopened.value.preference,'light');assert.equal(reopened.value.theme,'light');reopened.unmount()
     app.unmount();assert.equal(app.timers.size,0)
   }
 })
@@ -106,7 +109,7 @@ test('cross-tab preferences and resumed tabs reconcile',()=>{
   app.storageEvent(pref,'auto');assert.equal(app.value.theme,'light')
   app.advance(at(20));app.visible();assert.equal(app.value.theme,'dark')
   app.storageEvent(pref,'light');assert.equal(app.value.theme,'light')
-  app.storageEvent(null,null);assert.equal(app.value.theme,'dark');assert.equal(app.value.preference,'auto')
+  app.storageEvent(null,null);assert.equal(app.value.theme,'dark');assert.equal(app.value.preference,'winter-dark')
   app.unmount()
 })
 test('blocked or full storage preserves a manual choice in memory and retries safely',()=>{
@@ -119,7 +122,7 @@ test('blocked or full storage preserves a manual choice in memory and retries sa
   }
 })
 test('auto uses local time, not the OS light/dark setting',()=>{
-  const app=provider({now:at(12),dark:true})
+  const app=provider({now:at(12),dark:true,values:{[pref]:'auto'}})
   assert.equal(app.value.theme,'light')
   app.setSystem(false);app.setSystem(true);assert.equal(app.value.theme,'light')
   app.advance(at(20));assert.equal(app.value.theme,'dark')
