@@ -1,11 +1,12 @@
 import { isHalloweenThemeAvailable, parseBaseTheme, type BaseTheme, type Theme } from './halloweenTheme'
 
 export type ThemePreference = 'auto' | 'winter-light' | 'winter-dark' | Theme
-// New installations and existing installations start in auto once.
+// Start new and existing installations in winter dark once for this rollout.
 // Subsequent manual choices survive deployments and reloads.
-export const THEME_PREFERENCE_KEY = 'xelay_theme_preference_v2'
+export const THEME_PREFERENCE_KEY = 'xelay_theme_preference_v3'
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'winter-dark'
 export const parseThemePreference = (value: unknown): ThemePreference =>
-  value === 'light' || value === 'dark' || value === 'halloween' || value === 'winter-light' || value === 'winter-dark' ? value : 'auto'
+  value === 'auto' || value === 'light' || value === 'dark' || value === 'halloween' || value === 'winter-light' || value === 'winter-dark' ? value : DEFAULT_THEME_PREFERENCE
 
 export const wantsWinterTheme = (preference: ThemePreference, available: boolean) =>
   preference === 'winter-light' || preference === 'winter-dark' || preference === 'auto' && available

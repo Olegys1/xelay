@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BASE_THEME_STORAGE_KEY, THEME_STORAGE_KEY, isHalloweenThemeAvailable, nextHalloweenThemeBoundary, parseBaseTheme, type Theme } from '../lib/halloweenTheme'
-import { THEME_PREFERENCE_KEY, automaticTheme, nextDailyThemeBoundary, parseThemePreference, resolveThemePreference, type ThemePreference } from '../lib/dailyTheme'
+import { DEFAULT_THEME_PREFERENCE, THEME_PREFERENCE_KEY, automaticTheme, nextDailyThemeBoundary, parseThemePreference, resolveThemePreference, type ThemePreference } from '../lib/dailyTheme'
 import '../styles/halloween-theme.css'
 
 export type { Theme } from '../lib/halloweenTheme'
@@ -13,7 +13,7 @@ interface ThemeContextValue {
   halloweenAvailable: boolean
 }
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)
-function readPreference(fallback: ThemePreference = 'auto'): ThemePreference {
+function readPreference(fallback: ThemePreference = DEFAULT_THEME_PREFERENCE): ThemePreference {
   try { return parseThemePreference(window.localStorage.getItem(THEME_PREFERENCE_KEY)) }
   catch { return fallback }
 }
