@@ -1,19 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { build } from 'esbuild'
 import { createCanvas } from '@napi-rs/canvas'
 import { managedSebFixture } from './teaching-managed-seb-fixture.mjs'
 import { MAXIMUM_INTEGRITY } from '../../src/lib/teachingIntegrity.ts'
 import { evidenceOutbox, EVIDENCE_LIMIT } from '../../src/lib/teachingIntegrityEvidence.ts'
 import { sebConfiguration, sebHash, sebSecret } from '../../server/teachingSeb.ts'
 
-const built = await build({ entryPoints: [new URL('../../server/teachingIntegrityEvidence.ts', import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1')], bundle: true, packages: 'external', platform: 'node', format: 'esm', write: false, logLevel: 'silent' })
-const moduleUrl = new URL('../../.tool-cache/integrity-evidence-tests.mjs', import.meta.url)
-await mkdir(new URL('../../.tool-cache/', import.meta.url), { recursive: true })
-await writeFile(moduleUrl, built.outputFiles[0].text)
-const { saveIntegrityEvidence, readIntegrityEvidence, cleanIntegrityEvidence } = await import(moduleUrl.href)
+import { saveIntegrityEvidence, readIntegrityEvidence, cleanIntegrityEvidence } from '../../server/teachingIntegrityEvidence.ts'
 const canvas = createCanvas(96, 64), context = canvas.getContext('2d')
 context.fillStyle = '#cbd5e1'; context.fillRect(0, 0, 96, 64); context.fillStyle = '#172554'; context.fillText('LOCAL QA', 8, 30)
 const jpeg = canvas.toBuffer('image/jpeg').toString('base64')

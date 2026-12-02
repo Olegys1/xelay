@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { validateUploadContent } from './uploadContentValidation.js'
+import { validateUploadContent } from './uploadContentValidation.ts'
 
 export const EVIDENCE_BUCKET = 'xelay-exam-evidence'
 type Access = { path: string; sha256: string; size: number; expires_at: string }
