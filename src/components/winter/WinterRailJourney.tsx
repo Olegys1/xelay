@@ -11,14 +11,17 @@ export function WinterRailJourney({ active, children }: { active: boolean; child
   const world = useRef<SVGGElement>(null)
   const cars = useRef<(SVGGElement | null)[]>([])
   const progress = useRef(210)
-  const narrow = layout.width < 600
+  const narrow = layout.width <= 700
   const scale = narrow ? .14 : .24
   const unitWidth = 1200 * scale
   const edge = narrow ? 40 : 64
   const left = edge, right = layout.width - edge
   const [top, middle, bottom] = layout.lanes
   const bend = Math.max(30, Math.min(140, layout.width / 3, (middle-top)/2, (bottom-middle)/2))
-  const route = `M -180 ${top} H ${right - bend} Q ${right} ${top} ${right} ${top + bend} V ${middle - bend} Q ${right} ${middle} ${right - bend} ${middle} H ${left + bend} Q ${left} ${middle} ${left} ${middle + bend} V ${bottom - bend} Q ${left} ${bottom} ${left + bend} ${bottom} H ${layout.width + 220}`
+  // On phones the reserved gap below the controls is the whole railway:
+  // side bends otherwise sweep through the full-width content cards.
+  const route = narrow ? `M -180 ${top} H ${layout.width + 220}`
+    : `M -180 ${top} H ${right - bend} Q ${right} ${top} ${right} ${top + bend} V ${middle - bend} Q ${right} ${middle} ${right - bend} ${middle} H ${left + bend} Q ${left} ${middle} ${left} ${middle + bend} V ${bottom - bend} Q ${left} ${bottom} ${left + bend} ${bottom} H ${layout.width + 220}`
 
   useEffect(() => {
     let frame = 0
@@ -60,7 +63,7 @@ export function WinterRailJourney({ active, children }: { active: boolean; child
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (!active || reduced.matches) return
+    if (!active || narrow || reduced.matches) return
     const track = path.current
     if (!track) return
     let frame = 0, last = 0
@@ -92,12 +95,13 @@ export function WinterRailJourney({ active, children }: { active: boolean; child
     }
     frame = requestAnimationFrame(run)
     return () => cancelAnimationFrame(frame)
-  }, [active, route, unitWidth, scale])
+  }, [active, narrow, route, unitWidth, scale])
 
   return <svg className="winter-page-railway" data-active={active} aria-hidden="true"
     width={layout.width} height={layout.viewport} viewBox={`0 0 ${layout.width} ${layout.viewport}`}>
     <g ref={world} transform={`translate(0 ${typeof window === 'undefined' ? 0 : -window.scrollY})`}>
-      <g>
+      <defs><clipPath id="winter-mobile-rail-lane"><rect x="0" y={top - 65} width={layout.width} height="130" /></clipPath></defs>
+      <g clipPath={narrow ? 'url(#winter-mobile-rail-lane)' : undefined}>
         <path ref={path} d={route} fill="none" stroke="#7194a33b" strokeWidth="14"/>
         {ties.map((tie, i) => <image key={i} href="/images/winter/snow-rail-track.webp" x="-18" y="-6" width="36" height="12"
           transform={`translate(${tie.x} ${tie.y}) rotate(${tie.angle})`}/>)}

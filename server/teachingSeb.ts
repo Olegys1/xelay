@@ -25,7 +25,7 @@ function plist(value: Setting): string {
   if (typeof value === 'number') return `<integer>${value}</integer>`
   return '<string>' + xmlEscape(value) + '</string>'
 }
-export function sebConfiguration(origin: string, ticket: string, quitCode: string, exitPolicy: string, quitToken: string) {
+export function sebConfiguration(origin: string, ticket: string, quitCode: string, exitPolicy: string, quitToken: string, camera = false) {
   const base = new URL(origin)
   if (base.origin !== origin || (base.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(base.hostname)) || !/^[a-f0-9]{64}$/.test(ticket)) throw Error('TEST_INVALID_INPUT')
   const settings: Record<string, Setting> = {
@@ -36,7 +36,7 @@ export function sebConfiguration(origin: string, ticket: string, quitCode: strin
     allowPreferencesWindow: false, sendBrowserExamKey: true,
     createNewDesktop: true, sebServicePolicy: 2, allowVirtualMachine: false,
     allowScreenSharing: false, allowScreenCapture: false, enablePrintScreen: false,
-    allowVideoCapture: false, allowAudioCapture: false, allowDisplayMirroring: false,
+    allowVideoCapture: camera, allowAudioCapture: false, allowDisplayMirroring: false,
     allowedDisplaysMaxNumber: 1, allowSwitchToApplications: false, allowUserSwitching: false,
     enableAltTab: false, enableAltEsc: false, enableAltF4: false, enableCtrlEsc: false,
     enableEsc: false, enableF12: false, enableRightMouse: false, enablePrivateClipboard: true,

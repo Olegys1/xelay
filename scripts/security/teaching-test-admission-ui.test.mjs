@@ -1,3 +1,4 @@
+import * as teachingIntegrity from '../../src/lib/teachingIntegrity.ts'
 import * as studentTestArchive from '../../src/lib/studentTestArchive.ts'
 // Real component handlers, fictional accounts and repositories. No network or model.
 import test from 'node:test'
@@ -49,7 +50,7 @@ function fixture(component,properties={},options={}){
     './TeachingTestContent':{TeachingTestContent:'TeachingTestContent'},
     './TeachingTestExitGuard':{TeachingTestExitGuard:'TeachingTestExitGuard'},
     './TeachingTestSingleTab':{TeachingTestSingleTab:'TeachingTestSingleTab'},
-    './TeachingSebLaunch':{TeachingSebLaunch:'TeachingSebLaunch'},
+    './TeachingSebLaunch':{TeachingSebLaunch:'TeachingSebLaunch'},'../../lib/teachingIntegrity':teachingIntegrity, './TeachingIntegrityMonitor':{TeachingIntegrityMonitor:'TeachingIntegrityMonitor'}, './TeachingIntegrityReport':{TeachingIntegrityReport:'TeachingIntegrityReport'},
     './useTeachingTestTabGuard':{useTeachingTestTabGuard:()=>({pendingCount:0,hasPending:()=>false})},
     './teaching-tests.css':{},'./teaching-assessment-phase1.css':{},
   }

@@ -13,7 +13,7 @@ import ts from 'typescript'
 test('launch HTTP boundary verifies login, hides private codes and issues only an HttpOnly exam cookie',async()=>{
   const module={exports:{}}
   const code=ts.transpileModule(readFileSync(new URL('../../server/teachingSebHandler.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
-  runInNewContext(code,{module,exports:module.exports,Buffer,URL,require(name){assert.equal(name,'./teachingSeb.js');return seb}})
+  runInNewContext(code,{module,exports:module.exports,Buffer,URL,require(name){if(name==='./teachingIntegrityEvidence.js')return {};assert.equal(name,'./teachingSeb.js');return seb}})
   const calls=[],origin='https://example.com';let authenticated=false
   const handler=module.exports.createSebHandler({origin,authenticate:async()=>{if(!authenticated)throw Error('TEST_DEVICE_REQUIRED');return {sub:'verified'}},control:async(action,data)=>{
     calls.push({action,data});if(action==='prepare')return {quit_code:'teacher-private-code',exit_policy:'after_submit'}

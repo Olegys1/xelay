@@ -1,6 +1,8 @@
+import type { IntegrityPolicy, IntegrityReport } from './teachingIntegrity'
 import { supabase } from './supabase'
 import { teachingError } from './teaching'
 import { teachingExamRequest } from './teachingExam'
+import { teachingSebRequest } from './teachingSeb'
 import type { TeachingRubric } from './teachingRubrics'
 
 export type TeachingTestQuestionKind = 'choice' | 'boolean' | 'sorting' | 'sequence' | 'sequence_select' | 'multiple' | 'short_text' | 'numerical' | 'calculated' | 'cloze' | 'essay'
@@ -56,6 +58,7 @@ export type TeachingTestRepublishResult = {
 }
 export type TeachingTestTarget = { group_id: string; audience_mode: 'all' | 'subgroups'; subgroup_ids: string[] }
 export type TeachingTest = {
+  integrity?: IntegrityPolicy
   id: string; course_id: string; course_title?: string; title: string; description: string; status: 'draft' | 'published' | 'closed'
   opens_at: string; closes_at: string; duration_seconds: number; max_points: number; category: string; journal_date: string; work_type: string
   allow_skip: boolean; allow_return: boolean; question_timer_policy: 'continue' | 'lock_on_leave'; restrict_copy: boolean
@@ -68,6 +71,8 @@ export type TeachingTest = {
   shuffle_questions?: boolean; shuffle_answers?: boolean; draw_count?: number | null; overrides?: TeachingTestOverride[]
   results_ready_at?: string
   require_access_code?: boolean; restrict_tab_switch?: boolean; discourage_capture?: boolean; allow_external_links?: boolean
+  /** Write-only draft input. Never returned in a student test or persisted in public definitions. */
+  exam_exit_code?: string
   exam_launch?: 'manual' | 'managed'; exam_exit_policy?: 'after_submit' | 'teacher_code'; testing_mode?: 'standard' | 'exam'; exam_configured?: boolean; exam_browser_keys?: string[]
   qa_own_attempt?: boolean; qa_can_enable?: boolean; qa_can_start?: boolean
   variants?: TeachingTestVariant[]
@@ -81,6 +86,7 @@ export type TeachingTest = {
   previous_revisions?: { id: string; revision: number; title: string; status: 'draft' | 'published' | 'closed'; max_points: number; opens_at: string; closes_at: string; created_at: string; attempts: number }[]
 }
 export type TeachingTestAttempt = {
+  integrity_summary?: { status?: IntegrityReport['status']; policy: IntegrityPolicy; watermark: string; events: number; decision: string; last_seen: string; expires_at: string }
   id: string; test_id: string; group_id: string; user_id: string; student_name?: string
   status: 'in_progress' | 'submitted'; started_at: string; expires_at: string; submitted_at: string | null
   current_index: number; answers: Record<string, string | string[] | Record<string, string>>
@@ -108,6 +114,10 @@ export type TeachingTestReviewEvent = { id: string; question_id: string; old_poi
 export type TeachingTestAccessCode = { current: string | null; previous: string | null; rotated_at: string | null }
 export type TeachingTestAttemptHistory = Pick<TeachingTestAttempt, 'id' | 'test_id' | 'group_id' | 'user_id' | 'student_name' | 'status' | 'started_at' | 'expires_at' | 'submitted_at' | 'version' | 'retake_number' | 'attempt_number' | 'variant_title' | 'variant_number' | 'published_score' | 'published_absent' | 'grade_published_at' | 'score' | 'final_score'>
 export type TeachingTestDetail = {
+  integrity_report?: IntegrityReport
+  integrity_ack?: boolean
+  integrity_snapshot_ack?: boolean
+  integrity_snapshot?: { jpeg: string; expires_at: string }
   test: TeachingTest; attempt: TeachingTestAttempt | null; attempts: TeachingTestAttempt[]; server_now: string; practice?: boolean
   access_code?: TeachingTestAccessCode; access_error?: string
   attempt_history?: TeachingTestAttemptHistory[]
@@ -120,16 +130,23 @@ export interface TeachingTestRepository {
   archive?(action: 'archive' | 'archive_all' | 'restore', input: { groupId: string; courseId?: string; userId: string; attemptId?: string }): Promise<TeachingTestList>
   list(courseId?: string, groupId?: string): Promise<TeachingTestList>
   detail(testId: string): Promise<TeachingTestDetail>
-  mutate(action: TeachingTestAttemptAction | 'save_test' | 'save_override' | 'grant_retake' | 'publish_retake' | 'close_test' | 'save_review' | 'finalize_results' | 'review_results' | 'qa_publish' | 'read_access_code' | 'rotate_access_code' | 'save_published_draft' | 'discard_published_draft' | 'republish_test', payload: Record<string, unknown>): Promise<TeachingTestDetail>
+  mutate(action: TeachingTestAttemptAction | 'integrity_snapshot' | 'integrity_snapshot_view' | 'record_integrity' | 'integrity_report' | 'integrity_review' | 'integrity_appeal' | 'save_test' | 'save_override' | 'grant_retake' | 'publish_retake' | 'close_test' | 'save_review' | 'finalize_results' | 'review_results' | 'qa_publish' | 'read_access_code' | 'rotate_access_code' | 'save_published_draft' | 'discard_published_draft' | 'republish_test', payload: Record<string, unknown>): Promise<TeachingTestDetail>
   qaStudent?(action: TeachingTestAttemptAction | 'detail', payload: Record<string, unknown>): Promise<TeachingTestDetail>
 }
 export function teachingTestError(error: unknown): string {
   const message = error instanceof Error ? error.message : String((error as { message?: string })?.message || '')
   const known: Record<string, string> = {
+    TEST_INTEGRITY_PREFLIGHT_REQUIRED: 'Прочитай умови контролю та перевір камеру перед початком.',
+    TEST_INTEGRITY_EXPIRED: 'Строк зберігання журналу завершився.',
+    TEST_INTEGRITY_CONFIG_INVALID: 'Перевір налаштування контролю тесту.',
+    TEST_INTEGRITY_SEB_REQUIRED: 'Максимальний захист потребує автоматичного запуску SEB.',
+    TEST_INTEGRITY_LIMIT: 'Ліміт подій журналу досягнуто. Повідом викладача.',
     TEST_MFA_REQUIRED: 'Підтвердь другий фактор у Xelay та повтори запуск.',
     TEST_SEB_LAUNCH_EXPIRED: 'Посилання вже використане або застаріло. Відкрий тест із Xelay ще раз.',
     TEST_SEB_SESSION_EXPIRED: 'Захищений вхід завершився. Запусти SEB із Xelay ще раз.',
     TEST_SEB_EXIT_LOCKED: 'Спочатку здай роботу. Якщо вихід захищений кодом, звернися до викладача.',
+    TEST_SEB_EXIT_CODE_INVALID: 'Код виходу: від 6 до 32 латинських літер або цифр, без пробілів.',
+    TEST_SEB_EXIT_CODE_LOCKED: 'SEB уже запущено або є спроби. Код виходу цієї роботи змінювати не можна; створіть новий тест.',
     COURSE_MODULE_LOCKED: 'Спочатку виконайте умови відкриття тесту у модулях курсу.',
     COURSE_MODULE_LECTURE_TEST_REQUIRED: 'Цей тест прив’язаний до опублікованої лекції. Спочатку від’єднайте тест або зніміть лекцію з публікації.',
     TEST_CONFLICT: 'Дані вже змінилися. Оновіть тест і повторіть дію.',
@@ -185,6 +202,16 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
 }
 export function createSupabaseTeachingTestRepository(): TeachingTestRepository {
   async function mutate(name: string, action: string, payload: Record<string, unknown>) {
+    if (action === 'integrity_snapshot') return teachingSebRequest(action, payload)
+    if (action === 'integrity_snapshot_view') {
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) throw Error('TEST_FORBIDDEN')
+      const response = await fetch('/api/teaching-seb', { method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25000),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ action, payload }) })
+      const value = await response.json()
+      if (!response.ok) throw Error(value.error || 'TEST_EXAM_UNAVAILABLE')
+      return value
+    }
     const detail = await rpc<TeachingTestDetail>(name, { p_action: action, p_payload: payload })
     if (detail.access_error) throw new Error(detail.access_error)
     return detail

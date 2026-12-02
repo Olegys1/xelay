@@ -49,6 +49,7 @@ function fixture(options={}){
   process:{env:{SUPABASE_URL:storage,SUPABASE_SERVICE_ROLE_KEY:'fictional-service-key',SUPABASE_ANON_KEY:'fictional-anon-key',XELAY_PUBLIC_URL:origin}},fetch
  })
  const api=load(route,{'../../server/uploadContentVerification.js':endpoint,
+  '../../server/teachingIntegrityEvidence.js':{cleanIntegrityEvidence(){throw Error('unexpected integrity cleanup')},evidenceStorage(){throw Error('unexpected integrity storage')}},
   '../../server/mediaMaintenance.js':{authorizeMediaMaintenance(){throw Error('unexpected cleanup')},cleanDetachedMedia(){throw Error('unexpected cleanup')},mediaMaintenanceClient(){throw Error('unexpected cleanup')},MaintenanceError:class extends Error{}},
   '../../server/opportunitiesFiles.js':{handleOpportunitiesFileValidation(){throw Error('unexpected opportunities')}},
   '../../server/teachingMaterialFiles.js':{handleTeachingMaterialFileView(){throw Error('unexpected viewer')}}
