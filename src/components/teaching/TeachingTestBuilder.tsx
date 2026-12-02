@@ -39,7 +39,7 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
       shuffle_questions: retakeFrom.shuffle_questions, shuffle_answers: retakeFrom.shuffle_answers, draw_count: retakeFrom.draw_count,
       require_access_code: retakeFrom.require_access_code, restrict_tab_switch: retakeFrom.restrict_tab_switch,
       discourage_capture: retakeFrom.discourage_capture, allow_external_links: retakeFrom.allow_external_links,
-      testing_mode: retakeFrom.testing_mode, exam_launch: retakeFrom.exam_launch, exam_exit_policy: retakeFrom.exam_exit_policy, exam_configured: retakeFrom.exam_configured }
+      integrity: retakeFrom.integrity, testing_mode: retakeFrom.testing_mode, exam_launch: retakeFrom.exam_launch, exam_exit_policy: retakeFrom.exam_exit_policy, exam_configured: retakeFrom.exam_configured }
   })
   const [opensAt, setOpensAt] = useState(retakeFrom ? '' : localDeadline(test.opens_at)), [closesAt, setClosesAt] = useState(retakeFrom ? '' : localDeadline(test.closes_at))
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmPublish, setConfirmPublish] = useState(false)
@@ -233,8 +233,8 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
         <section data-teaching-guide="test-editor-variants" className="teaching-test-section">
           <h3>Варіанти тесту <TeachingSectionHelp topic="test-editor" step="variant" label="Варіанти й випадкові запитання" iconOnly /></h3>
           <p>Студент випадково отримує один із підготовлених варіантів на початку спроби. Після оновлення сторінки його набір запитань залишиться тим самим. Для всіх варіантів діє спільний максимальний бал.</p>
-          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={Boolean(test.shuffle_questions)} onChange={event => update({ shuffle_questions: event.target.checked })} />Перемішувати запитання</label>
-          <label className="teaching-check"><input type="checkbox" disabled={test.testing_mode === 'exam'} checked={Boolean(test.shuffle_answers)} onChange={event => update({ shuffle_answers: event.target.checked })} />Перемішувати варіанти відповідей</label>
+          <label className="teaching-check"><input type="checkbox" checked={Boolean(test.shuffle_questions)} onChange={event => update({ shuffle_questions: event.target.checked })} />Перемішувати запитання</label>
+          <label className="teaching-check"><input type="checkbox" checked={Boolean(test.shuffle_answers)} onChange={event => update({ shuffle_answers: event.target.checked })} />Перемішувати варіанти відповідей</label>
           <TeachingField label="Випадково видати запитань кожному студенту" hint={`У найменшому наборі ${smallestSet}. Якщо поле порожнє, усі набори мають містити однакову кількість запитань.`}><input className={teachingInput} type="number" min="1" max={Math.max(1, smallestSet)} step="1" value={test.draw_count ?? ''} onChange={event => update({ draw_count: event.target.value ? Number(event.target.value) : null })} /></TeachingField>
           {Boolean(test.draw_count) && <p>Кожен студент отримає {test.draw_count} випадкових запитань зі свого набору.</p>}
         </section>

@@ -1,11 +1,18 @@
 import { authenticateRequest, billingConfiguration, serverSupabase } from '../server/billing.js'
 import { createSebHandler } from '../server/teachingSebHandler.js'
+import { evidenceStorage } from '../server/teachingIntegrityEvidence.js'
+import { mediaMaintenanceClient } from '../server/mediaMaintenance.js'
 
 export const config = { maxDuration: 30 }
 export default async function handler(req: any, res: any) {
   const origin = billingConfiguration().origin
   if (!origin) return res.status(503).json({ error: 'TEST_EXAM_UNAVAILABLE' })
   return createSebHandler({ origin,
+    evidence: { storage: evidenceStorage(mediaMaintenanceClient()), service: async (action, data) => {
+      const result = await serverSupabase().rpc('xelay_teaching_snapshot_service', { p_action: action, p_data: data })
+      if (result.error) throw result.error
+      return result.data
+    } },
     authenticate: async request => {
       const auth = await authenticateRequest(request)
       // Claims are read only after Auth verifies the token with getUser.

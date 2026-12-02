@@ -842,6 +842,12 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'scripts/security/teaching-integrity.test.mjs',
+  'scripts/security/teaching-integrity-evidence.test.mjs',
+  'scripts/security/teaching-integrity-monitor-ui.test.mjs',
+  'scripts/security/teaching-integrity-worker.test.mjs',
+  'scripts/security/teaching-integrity-cadence.test.mjs',
+  'scripts/security/teaching-integrity-strict.test.mjs',
   'tests/opportunities-admin-preview.test.mjs',
   'tests/opportunities-cover.test.mjs',
   'tests/opportunities-plus-database.test.mjs',

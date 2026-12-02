@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-const ACTIONS = new Set(['detail', 'image', 'start', 'save_answer', 'navigate', 'finish', 'record_tab_exit'])
+const ACTIONS = new Set(['detail', 'image', 'start', 'save_answer', 'navigate', 'finish', 'record_tab_exit', 'record_integrity', 'integrity_report', 'integrity_appeal'])
 
 export function validateExamEnvelope(req: { url?: string; body?: unknown; headers: Record<string, unknown> }, origin: string, now = Date.now()) {
   const base = new URL(origin)

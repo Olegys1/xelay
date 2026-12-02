@@ -42,6 +42,7 @@
 .winter-rail-car-art .winter-express-body{width:100%}
 .winter-rail-car-art img{display:block;width:100%;height:auto}
 .winter-page-railway[data-active=false] *{animation-play-state:paused!important}
+@media(max-width:700px){.winter-page-railway{display:none}:root:has(.winter-page-railway) .hd-section-controls{margin-bottom:24px!important}:root:has(.winter-page-railway) :is(.hd-discover-grid,.hd-page-footer){margin-top:24px!important}[data-winter-rail-lane]{height:24px!important}}
 @media(prefers-reduced-motion:reduce){.winter-page-railway{display:none}}
 .winter-overhead-train .winter-express-steam{left:88%;top:38%}
 :root:has(.winter-page-railway) .hd-section-controls{margin-bottom:140px}

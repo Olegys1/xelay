@@ -1,3 +1,4 @@
+import * as teachingIntegrity from '../../src/lib/teachingIntegrity.ts'
 import * as studentTestArchive from '../../src/lib/studentTestArchive.ts'
 // Executes current runner routing and session handlers against synthetic boundaries.
 // No browser, credentials, provider SDK or real RPC is loaded by this harness.
@@ -85,7 +86,7 @@ function harness() {
       './TeachingTestContent': { TeachingTestContent: 'TeachingTestContent' },
       './TeachingTestExitGuard': { TeachingTestExitGuard: 'TeachingTestExitGuard' },
       './TeachingTestSingleTab': singleTab,
-      './TeachingSebLaunch': { TeachingSebLaunch: 'TeachingSebLaunch' },
+      './TeachingSebLaunch': { TeachingSebLaunch: 'TeachingSebLaunch' },'../../lib/teachingIntegrity':teachingIntegrity, './TeachingIntegrityMonitor':{TeachingIntegrityMonitor:'TeachingIntegrityMonitor'}, './TeachingIntegrityReport':{TeachingIntegrityReport:'TeachingIntegrityReport'},
       './useTeachingTestTabGuard': evaluate(read('src/components/teaching/useTeachingTestTabGuard.ts'), { react: run.hooks }, 'guard.ts'),
     })
     run.start(name === 'TeachingTestSingleTab' ? singleTab[name] : module[name], props)
