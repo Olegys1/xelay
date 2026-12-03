@@ -30,7 +30,7 @@ const question = {
 const baseImports = { react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': new Proxy({}, { get: (_, name) => String(name) }), './TeachingUI': ui }
 
 test('the author explicitly selects the ordered subset and an imported missing key stays unset', () => {
-  const editor = evaluate('src/components/teaching/TeachingQuestionEditor.tsx', { ...baseImports,
+  const editor = evaluate('src/components/teaching/TeachingQuestionEditor.tsx', { ...baseImports, '../../lib/teachingProctoringAvailability': { localTeachingProctoring: () => true },
     './TeachingRubrics': { TeachingRubricEditor: 'TeachingRubricEditor' },
     './TeachingTestQuestionImages': { TeachingTestQuestionImageEditor: 'TeachingTestQuestionImageEditor' },
     './TeachingTestRichField': { TeachingTestRichField: 'TeachingTestRichField' },
@@ -71,7 +71,7 @@ test('the author explicitly selects the ordered subset and an imported missing k
 })
 
 test('student selection supports adding, ordering, returning and incomplete autosaves without revealing the key', () => {
-  const student = evaluate('src/components/teaching/TeachingTestRunner.tsx', { ...baseImports,
+  const student = evaluate('src/components/teaching/TeachingTestRunner.tsx', { ...baseImports, '../../lib/teachingProctoringAvailability': { localTeachingProctoring: () => true },
     './TeachingIntegrityMonitor': { TeachingIntegrityMonitor: 'TeachingIntegrityMonitor' },
     './TeachingIntegrityReport': { TeachingIntegrityReport: 'TeachingIntegrityReport' },
     './TeachingTestSingleTab': { TeachingTestSingleTab: 'TeachingTestSingleTab' },

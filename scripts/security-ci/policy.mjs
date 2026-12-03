@@ -1,5 +1,9 @@
 // Keep additions explicit: a busy local checkout can contain unrelated untracked tests.
 export const TASK_FILES = Object.freeze([
+  'src/lib/teachingProctoringAvailability.ts',
+  'server/teachingProctoringAvailability.ts',
+  'supabase/migrations/20261203152926_pause_exam_proctoring.sql',
+  'tests/teaching-proctoring-pause.test.mjs',
   // Business release sources: included explicitly until the first commit.
   'tests/business-billing-api.test.mjs',
   'tests/business-direct-commissions.test.mjs',
@@ -956,6 +960,7 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'tests/teaching-proctoring-pause.test.mjs',
   'tests/business-direct-commissions.test.mjs',
   'tests/business-service-accounting.test.mjs',
   'tests/business-billing-api.test.mjs',

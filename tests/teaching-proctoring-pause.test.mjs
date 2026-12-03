@@ -5,6 +5,32 @@ import { managedSebFixture } from '../scripts/security/teaching-managed-seb-fixt
 import { MAXIMUM_INTEGRITY } from '../src/lib/teachingIntegrity.ts'
 import { localTeachingProctoring as clientAllowed } from '../src/lib/teachingProctoringAvailability.ts'
 import { localTeachingProctoring as serverAllowed } from '../server/teachingProctoringAvailability.ts'
+import ts from 'typescript'
+import { runInNewContext } from 'node:vm'
+
+test('teacher controls hide camera and SEB on hosted pages but retain ordinary rules and local experiments', async () => {
+  const source = await readFile(new URL('../src/components/teaching/TeachingTestIntegritySettings.tsx', import.meta.url), 'utf8')
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
+  const text = node => node == null || typeof node === 'boolean' ? '' : typeof node !== 'object' ? String(node) : Array.isArray(node) ? node.map(text).join(' ') : text(node.props?.children)
+  function render(host) {
+    const module = { exports: {} }, jsx = (type, props) => ({ type, props })
+    const imports = {
+      react: { useState: value => [value, () => {}] },
+      'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
+      '../../lib/teachingIntegrity': { MAXIMUM_INTEGRITY },
+      '../../lib/teachingProctoringAvailability': { localTeachingProctoring: () => clientAllowed(host) },
+      './teaching-integrity.css': {},
+    }
+    runInNewContext(code, { exports: module.exports, module, require: name => { assert.ok(name in imports, name); return imports[name] } })
+    return text(module.exports.TeachingTestIntegritySettings({ test: { testing_mode: 'exam', integrity: MAXIMUM_INTEGRITY }, onChange() {} }))
+  }
+  const hosted = render('www.xelay.ink')
+  assert.doesNotMatch(hosted, /SEB|Safe Exam Browser|Контроль камери|Максимальний захист/)
+  assert.match(hosted, /Вхід за кодом викладача/)
+  assert.match(hosted, /Контролювати вихід із вкладки/)
+  assert.match(render('127.0.0.1'), /Safe Exam Browser/)
+  assert.match(render('127.0.0.1'), /Контроль камери/)
+})
 
 test('proctoring is local only, never enabled by a hosted deployment', () => {
   for (const host of ['xelay.ink', 'www.xelay.ink', 'preview.vercel.app', 'localhost.evil.test', '']) assert.equal(clientAllowed(host), false)
