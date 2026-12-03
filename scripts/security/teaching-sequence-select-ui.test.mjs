@@ -29,6 +29,23 @@ const question = {
 }
 const baseImports = { react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': new Proxy({}, { get: (_, name) => String(name) }), './TeachingUI': ui }
 
+test('question editor enforces 30 seconds and preserves an optional blank timer', () => {
+  const editor = evaluate('src/components/teaching/TeachingQuestionEditor.tsx', { ...baseImports,
+    './TeachingRubrics': { TeachingRubricEditor: 'TeachingRubricEditor' },
+    './TeachingTestQuestionImages': { TeachingTestQuestionImageEditor: 'TeachingTestQuestionImageEditor' },
+    './TeachingTestRichField': { TeachingTestRichField: 'TeachingTestRichField' },
+  })
+  assert.match(editor.questionValidationMessage({ ...question, time_limit_seconds: 29 }), /30/)
+  assert.equal(editor.questionValidationMessage({ ...question, time_limit_seconds: 30 }), null)
+  assert.equal(editor.questionValidationMessage({ ...question, time_limit_seconds: null }), null)
+  let change
+  const tree = editor.TeachingQuestionEditor({ question: { ...question, time_limit_seconds: 30 }, onChange: value => { change = value } })
+  const timer = nodes(tree).find(node => node.type === 'input' && node.props.max === '86400')
+  assert.equal(timer.props.min, '30')
+  timer.props.onChange({ target: { value: '' } })
+  assert.equal(change.time_limit_seconds, null)
+})
+
 test('the author explicitly selects the ordered subset and an imported missing key stays unset', () => {
   const editor = evaluate('src/components/teaching/TeachingQuestionEditor.tsx', { ...baseImports, '../../lib/teachingProctoringAvailability': { localTeachingProctoring: () => true },
     './TeachingRubrics': { TeachingRubricEditor: 'TeachingRubricEditor' },
