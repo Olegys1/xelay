@@ -1,0 +1,30 @@
+{
+  "runtime": "@mediapipe/tasks-vision@1.2.3",
+  "runtimeLicense": "Apache-2.0",
+  "modelSource": "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite",
+  "modelFamily": "EfficientDet Lite2 float16",
+  "assets": [
+    {
+      "name": "vision_wasm_internal.js",
+      "bytes": 336624,
+      "sha256": "2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309"
+    },
+    {
+      "name": "vision_wasm_internal.wasm",
+      "bytes": 14665716,
+      "sha256": "225bc06c0f51a9cf31fea0e9e0b0243e9e01fb5ef332cc1a7fa6656dbdfdaabf"
+    },
+    {
+      "name": "efficientdet-lite2-f16-v1.tflite",
+      "bytes": 12138859,
+      "sha256": "5d4ebec1029bc9907aeadb9e7b4ac9cb1da6a19d01ad375210a9ae18ba173302"
+    },
+    {
+      "name": "face-landmarker-f16-v1.task",
+      "bytes": 3758596,
+      "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+      "source": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      "license": "Apache-2.0"
+    }
+  ]
+}

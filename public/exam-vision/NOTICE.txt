@@ -1,0 +1,32 @@
+Xelay local exam observation assets
+
+MediaPipe Tasks Vision runtime: @mediapipe/tasks-vision 1.2.3.
+Unmodified vision_wasm_internal.js and vision_wasm_internal.wasm copied
+from the locked npm distribution. The runtime is Apache-2.0 licensed.
+Upstream: https://github.com/google-ai-edge/mediapipe
+Full upstream license and included third-party notices: LICENSE-APACHE-2.0.txt.
+
+EfficientDet Lite0 float32, version 1, unmodified:
+https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
+Model card linked by the MediaPipe Object Detector documentation:
+https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0
+License: Apache-2.0. Superseded baseline, not shipped or loaded by the app.
+SHA-256: 40338edf5ec70d43e318b0a716a84d4564cd1802759a7a07170c7e43796dbf58
+
+Active model: EfficientDet Lite2 float16, version 1, unmodified:
+https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite
+Model card: https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite2
+License: Apache-2.0. 448x448 model input. Byte hashes are in manifest.json.
+The application does not fetch both models or fall back silently.
+
+Xelay does not claim ownership of the detector or weights. The integration
+uses only person and cell phone detections. It does not identify people,
+infer emotions or establish that cheating occurred. Classroom accuracy
+and false-positive rates have not been validated by Xelay.
+
+Optional head-pose model: MediaPipe Face Landmarker float16 version 1.
+Source: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+Model card: https://huggingface.co/litert-community/MediaPipe-FaceLandmarker
+License: Apache-2.0. Original bundle, SHA-256 listed in manifest.json.
+Only coarse head orientation is used. Expression output is disabled.
+Landmarks and matrices stay in the worker; no identity or eye-gaze inference.

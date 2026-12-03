@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import * as teachingIntegrity from '../src/lib/teachingIntegrity.ts'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 function load(path, imports) {
@@ -200,6 +201,7 @@ function componentFixture(archiveRepo, { readonly = false, records: suppliedReco
     const jsx = (type, props) => ({ type, props: props || {} })
     const hookModule = load('src/components/teaching/useTeachingTestArchive.ts', { react: hooks, '../../lib/teachingTestArchive': archiveModule })
     return load('src/components/teaching/TeachingTests.tsx', {
+      '../../lib/teachingIntegrity': teachingIntegrity, './TeachingIntegrityReport': { TeachingIntegrityReport: 'TeachingIntegrityReport' },
       react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, 'lucide-react': new Proxy({}, { get: (_, name) => String(name) }),
       '../../lib/teachingTestArchive': archiveModule, './useTeachingTestArchive': hookModule,
       '../../lib/teaching': { teachingDate: String }, '../../lib/teachingTests': { teachingTestError: e => String(e?.message || e) },

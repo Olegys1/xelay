@@ -1,3 +1,5 @@
+import { TeachingIntegrityMonitor } from './TeachingIntegrityMonitor'
+import { TeachingIntegrityReport } from './TeachingIntegrityReport'
 import { TeachingSebLaunch } from './TeachingSebLaunch'
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, ClipboardCheck, Clock3, GripVertical, LockKeyhole, Maximize, Play, RefreshCw, Send, Trophy, Undo2 } from 'lucide-react'
@@ -221,6 +223,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   const [actionBusy, setActionBusy] = useState(false), [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved'), [answer, setAnswer] = useState<Answer | undefined>()
   const [rulesAccepted, setRulesAccepted] = useState(false), [confirmFinish, setConfirmFinish] = useState(false), [now, setNow] = useState(Date.now())
   const [accessCode, setAccessCode] = useState('')
+  const [integrityReady, setIntegrityReady] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false), [leaving, setLeaving] = useState(false)
   const [exitNeedsAttention, setExitNeedsAttention] = useState(false)
   const exitRetryPaused = useRef(false)
@@ -580,7 +583,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
       if (!alive.current) return
       const current = dataRef.current
       if (name === 'start' && current?.test.my_admission?.allowed === false) throw new Error('TEST_NOT_ADMITTED')
-      const result = await repository.mutate(name, { id: testId, expected_user_id: current?.attempt?.user_id || userId, group_id: groupId, ...(current?.attempt && name !== 'start' ? { attempt_id: current.attempt.id, version: current.attempt.version } : {}), ...(index == null ? {} : { index }), ...(name === 'start' && needsCode ? { access_code: accessCode } : {}) })
+      const result = await repository.mutate(name, { id: testId, expected_user_id: current?.attempt?.user_id || userId, group_id: groupId, ...(current?.attempt && name !== 'start' ? { attempt_id: current.attempt.id, version: current.attempt.version } : {}), ...(index == null ? {} : { index }), ...(name === 'start' && needsCode ? { access_code: accessCode } : {}), ...(name === 'start' && current?.test.integrity?.level === 'maximum' && !practice ? { integrity_notice: current?.test.integrity?.head_pose ? 'v3' : current?.test.integrity?.snapshots ? 'v2' : 'v1', integrity_camera_ready: integrityReady } : {}) })
       if (name === 'start') setAccessCode('')
       pending.current = null; receive(result); setConfirmFinish(false); setSaveState(pending.current ? 'failed' : 'saved')
     } catch (failure) {
@@ -620,6 +623,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
     </TeachingModal>}
     <div ref={fullscreenRoot} className="teaching-test-screen" data-active={inProgress || undefined}>
     <div className="teaching-tests teaching-test-screen-content">
+      {!practice && test?.integrity?.level === 'maximum' && <TeachingIntegrityMonitor test={test} attempt={attempt} owner={attempt?.user_id || userId || ''} repository={repository} onReady={setIntegrityReady}/>}
       {practice && <p className="teaching-note" role="note">Це ваше пробне проходження. Відповіді зберігаються лише в цій вкладці до 24 годин. Оцінки, журнал, бонуси та рейтинг студентів не змінюються.</p>}
       {qa && <p className="teaching-note" role="note">Це тестова спроба в «ооо 1». Відповіді зберігаються на сервері. Опублікований тестовий бал видно тут, окремо від журналу.</p>}
       {test?.is_personal_retake && !practice && <p className="teaching-note" role="note">Повторна спроба №{test.retake_number}. Попередні відповіді залишаються в історії. Після перевірки викладач окремо опублікує цей результат, а в журналі залишиться найкращий опублікований бал.</p>}
@@ -637,8 +641,9 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
         {test.testing_mode === 'exam' && !practice && <p className="teaching-note">Екзаменаційний режим. Для початку й продовження потрібен Safe Exam Browser для Windows з конфігурацією викладача.</p>}
         {needsCode && <TeachingField label="Код від викладача"><input className={teachingInput} type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} value={accessCode} onChange={event => setAccessCode(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, ''))} /></TeachingField>}
         <label className="teaching-check"><input type="checkbox" checked={rulesAccepted} onChange={event => setRulesAccepted(event.target.checked)} />Я прочитав правила та готовий розпочати</label>
-        <TeachingButton primary busy={actionBusy} disabled={!rulesAccepted || (needsCode && accessCode.length !== 8) || now < new Date(test.opens_at).getTime() || now >= new Date(test.closes_at).getTime() || test.status !== 'published'} onClick={() => { if (actionLock.current) return; enterFullscreen(); void action('start') }}><Play size={16} />{practice ? 'Почати пробне проходження' : 'Почати тест'}</TeachingButton>
+        <TeachingButton primary busy={actionBusy} disabled={(!practice && test.integrity?.level === 'maximum' && !integrityReady) || !rulesAccepted || (needsCode && accessCode.length !== 8) || now < new Date(test.opens_at).getTime() || now >= new Date(test.closes_at).getTime() || test.status !== 'published'} onClick={() => { if (actionLock.current) return; enterFullscreen(); void action('start') }}><Play size={16} />{practice ? 'Почати пробне проходження' : 'Почати тест'}</TeachingButton>
       </> : test && attempt && terminal ? <section className="teaching-test-submitted" aria-label={practice ? 'Результат пробного проходження' : 'Підтвердження здачі роботи'} role="status">
+        {!practice && attempt.integrity_summary && <TeachingIntegrityReport testId={attempt.test_id} attemptId={attempt.id} userId={attempt.user_id} repository={repository}/>}
         <span className="teaching-test-receipt-icon"><CheckCircle2 size={38} /></span>
         <p className="teaching-test-receipt-eyebrow">{practice ? 'Лише для вас' : 'Відповіді отримано'}</p>
         <h3>{practice ? 'Пробне проходження завершено' : 'Роботу здано'}</h3>
@@ -667,8 +672,8 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
           {!lastQuestion && !confirmFinish && <button type="button" className="teaching-test-early-submit" disabled={navigationBusy} onClick={() => setConfirmFinish(true)}>{practice ? 'Завершити пробне проходження достроково' : 'Здати роботу достроково'}</button>}
         </header>
         {test.restrict_tab_switch && tabGuard.pendingCount > 0 && <div role="alert" className="teaching-error">{exitNeedsAttention ? 'Сервер відхилив здачу. Перевірте повідомлення нижче; збережені відповіді залишаються у спробі.' : 'Вихід із тесту зафіксовано. Зберігаємо останню відповідь і здаємо роботу. Залишайтеся у вкладці до підтвердження.'}<TeachingButton onClick={() => void retryExit()}>Перевірити здачу</TeachingButton></div>}
-        <section className="teaching-test-question" data-capture-deterrent={test.discourage_capture || undefined} data-restrict-copy={test.restrict_copy} onCopy={event => { if (test.restrict_copy) event.preventDefault() }} onContextMenu={event => { if (test.restrict_copy) event.preventDefault() }} onKeyDown={event => { if (test.restrict_copy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') event.preventDefault() }}>
-          {test.discourage_capture && <div className="teaching-test-watermark" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map(index => <span key={index}>{formatTeachingTestWatermark(attempt)}</span>)}</div>}
+        <section className="teaching-test-question" data-integrity-texture={test.integrity?.experimental_render || undefined} data-capture-deterrent={test.discourage_capture || undefined} data-restrict-copy={test.restrict_copy} onCopy={event => { if (test.restrict_copy) event.preventDefault() }} onContextMenu={event => { if (test.restrict_copy) event.preventDefault() }} onKeyDown={event => { if (test.restrict_copy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') event.preventDefault() }}>
+          {test.discourage_capture && <div className="teaching-test-watermark" data-integrity={Boolean(attempt.integrity_summary)} aria-hidden="true">{[0, 1, 2, 3, 4, 5].map(index => <span key={index}>{attempt.integrity_summary ? `Xelay · ${attempt.integrity_summary.watermark} · ${test.id.slice(-8)} · ${attempt.id.slice(-8)} · ${new Date(now).toISOString().slice(11, 16)}` : formatTeachingTestWatermark(attempt)}</span>)}</div>}
           <span className="teaching-badge">Вага запитання · {question.points}</span><h3>{question.kind === 'cloze' ? 'Заповніть пропуски в тексті' : <TeachingTestContent text={question.text} allowExternalLinks={allowExternalLinks} />}</h3>
           <TeachingTestQuestionImages key={`images:${question.id}`} images={question.images} eager />
           {locked && <p className="teaching-note mb-4">{questionExpired ? 'Час запитання завершився. Збережена відповідь зафіксована, можна перейти далі.' : 'Відповідь зафіксована за правилами тесту.'}</p>}

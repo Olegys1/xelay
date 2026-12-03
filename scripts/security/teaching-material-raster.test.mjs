@@ -145,6 +145,7 @@ function fixture(options = {}) {
     } },
   })
   const route = load(routeSource, {
+    '../../server/teachingIntegrityEvidence.js': { cleanIntegrityEvidence: unexpected, evidenceStorage: unexpected },
     '../../server/teachingMaterialFiles.js': server,
     '../../server/opportunitiesFiles.js': { handleOpportunitiesFileValidation: unexpected },
     '../../server/uploadContentVerification.js': { handleUploadContentVerification: unexpected },
