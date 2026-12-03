@@ -17,7 +17,7 @@ import { TeachingTestRunner } from './TeachingTestRunner'
 import { TeachingTestAccessCodeDialog } from './TeachingTestAccessCode'
 import { TeachingTestQuestionImages } from './TeachingTestQuestionImages'
 import { TeachingTestContent } from './TeachingTestContent'
-import { teachingReviewActiveAttempts, teachingReviewReadyAt, teachingReviewServerNow } from '../../lib/teachingTestReviewState'
+import { teachingReviewRelatedAttempts, teachingReviewActiveAttempts, teachingReviewReadyAt, teachingReviewServerNow } from '../../lib/teachingTestReviewState'
 import { downloadTeachingTestReport, formatTeachingTestAnswer, teachingTestCorrectAnswer, teachingTestReportResultStatus, teachingTestVariantLabel, TEACHING_TEST_REPORTS, type TeachingTestReportId } from '../../lib/teachingTestReports'
 import { teachingTestArchiveEligible, type TeachingTestArchiveRepository } from '../../lib/teachingTestArchive'
 import { useTeachingTestArchive } from './useTeachingTestArchive'
@@ -153,6 +153,7 @@ export function TeachingTests({ snapshot, repository, teachingRepository, archiv
     {publicationEditing && canCreate && <TeachingPublishedTestEditor key={`${scope}:publication:${publicationEditing.id}`} test={publicationEditing} snapshot={snapshot} repository={repository} teachingRepository={teachingRepository} userId={userId} groupId={groupId} onClose={() => { setPublicationEditing(null); void load() }} onSaved={detail => void republished(detail)} />}
     {retake && canCreate && <TeachingTestBuilder key={`retake:${retake.id}`} retakeFrom={retake} snapshot={snapshot} teachingRepository={teachingRepository} repository={repository} userId={userId} groupId={groupId} onClose={() => setRetake(null)} onSaved={detail => void saved(detail)} />}
     {viewing && <TeachingTestReview key={`${scope}:${viewing.id}`} test={viewing} repository={repository} userId={userId} readonly={readonly} groups={snapshot.groups} groupId={groupId} courseTitle={snapshot.course.title} onClose={() => setViewing(null)} onChanged={load} onOpenJournal={onOpenJournal}
+      onOpenRelatedTest={id => setViewing({ ...viewing, id })}
       onManageRetakes={canCreate ? source => { if (currentScope.current !== scope) return; setViewing(null); setOverrides(source) } : undefined}
       onAccessCode={canCreate ? source => { if (currentScope.current !== scope) return; setAccessCodeTest(source) } : undefined}
       onCreateRetake={canCreate && snapshot.groups.some(group => group.group_id === groupId && group.status === 'accepted') ? source => {
@@ -184,10 +185,11 @@ function manualPointsDefault(value: number, maximum: number) {
   return Math.max(0, Math.min(Math.round(value * 100) / 100, cap))
 }
 
-function TeachingTestReview({ test, repository, userId, readonly, groups = [], groupId, courseTitle, onClose, onChanged, onOpenJournal, onCreateRetake, onManageRetakes, onAccessCode }: {
+function TeachingTestReview({ test, repository, userId, readonly, groups = [], groupId, courseTitle, onClose, onChanged, onOpenJournal, onCreateRetake, onManageRetakes, onAccessCode, onOpenRelatedTest }: {
   test: TeachingTest; repository: TeachingTestRepository; userId: string; readonly: boolean; onClose: () => void; onChanged: () => Promise<void>; onOpenJournal?: (target?: TeachingTestJournalTarget) => void
   groups?: Pick<TeachingSnapshot['groups'][number], 'group_id' | 'group_name'>[]; groupId?: string; courseTitle?: string
   onCreateRetake?: (source: TeachingTest) => void
+  onOpenRelatedTest?: (id: string) => void
   onManageRetakes?: (source: TeachingTest) => void
   onAccessCode?: (source: TeachingTest) => void
 }) {
@@ -234,6 +236,9 @@ function TeachingTestReview({ test, repository, userId, readonly, groups = [], g
   const searchText = search.trim().toLocaleLowerCase('uk-UA')
   const visibleAttempts = ranking.filter(attempt => (!filterGroup || attempt.group_id === filterGroup) && (!filterStatus || attempt.status === filterStatus)
     && (!searchText || `${attempt.student_name || ''} ${attempt.id.slice(-8)} ${attempt.integrity_summary?.watermark || ''} ${teachingTestVariantLabel(attempt)}`.toLocaleLowerCase('uk-UA').includes(searchText)))
+  const relatedAttempts = teachingReviewRelatedAttempts(detail?.attempts || [], detail?.attempt_history || [], current.id)
+  const visibleRelated = relatedAttempts.filter(attempt => (!filterGroup || attempt.group_id === filterGroup) && (!filterStatus || attempt.status === filterStatus)
+    && (!searchText || (attempt.student_name || '').toLocaleLowerCase('uk-UA').includes(searchText)))
   const exportable = visibleAttempts.filter(attempt => attempt.status === 'submitted')
   const checkedAttempts = exportable.filter(attempt => checked.has(attempt.id))
   const mayExport = Boolean(detail && current.can_review && !qa)
@@ -391,20 +396,28 @@ function TeachingTestReview({ test, repository, userId, readonly, groups = [], g
       {loading ? <p role="status">Завантажуємо відповіді…</p> : <>
         <div className="teaching-test-review-overview"><div><span>Завершили роботу</span><strong>{submitted.length}<small> із {detail?.attempts.length || 0}, хто почав</small></strong></div><div><span>Середній бал за відповіді</span><strong>{pointsText(average)}<small> із {current.max_points}</small></strong></div><div><span>Завершення спроб</span><strong>{detail?.attempts.length ? Math.round(submitted.length / detail.attempts.length * 100) : 0}%</strong></div><div><span>Дата в журналі</span><strong>{teachingDate(current.journal_date || current.opens_at)}</strong><small>{current.work_type || 'Тест'}</small></div></div>
         <div className="teaching-test-heading"><p className="text-xs text-muted-foreground">{closed ? 'Доступ до тесту завершено.' : `Тест доступний до ${teachingDate(current.closes_at, true)}.`} Попередні бали вже показані нижче. Підсумок разом із бонусом обмежений {current.max_points} балами.</p><TeachingButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={14} />Оновити відповіді</TeachingButton></div>
-        {detail?.attempts.length ? <section className="teaching-test-results" aria-label="Результати тесту">
+        {(detail?.attempts.length || relatedAttempts.length) ? <section className="teaching-test-results" aria-label="Результати тесту">
           <div className="teaching-test-results-heading"><div><span>ПІДСУМКИ ТЕСТУ</span><h3>Результати та відповіді</h3><p>Відкрийте роботу для перевірки або виберіть здані роботи для окремого звіту.</p></div><span className="teaching-badge">{resultsApproved ? 'Результати затверджено' : 'Попередні результати'}</span></div>
           <div className="teaching-test-results-filters">
             <TeachingField label="Пошук студента"><div className="teaching-test-results-search"><Search size={16} aria-hidden="true" /><input className={teachingInput} type="search" value={search} placeholder="Прізвище або код спроби" onChange={event => { setSearch(event.target.value); clearExportSelection() }} /></div></TeachingField>
             {groupNames.size > 1 && <TeachingField label="Група"><select className={teachingInput} value={filterGroup} onChange={event => { setFilterGroup(event.target.value); clearExportSelection() }}><option value="">Усі доступні групи</option>{groups.map(group => <option key={group.group_id} value={group.group_id}>{group.group_name}</option>)}</select></TeachingField>}
             <TeachingField label="Стан спроби"><select className={teachingInput} value={filterStatus} onChange={event => { setFilterStatus(event.target.value); clearExportSelection() }}><option value="">Усі спроби</option><option value="submitted">Здані</option><option value="in_progress">Виконуються</option></select></TeachingField>
           </div>
-          {visibleAttempts.length ? <div className="teaching-table-wrap teaching-test-review-table-wrap"><table className="teaching-table teaching-test-review-table"><thead><tr>
+          {(visibleAttempts.length || visibleRelated.length) ? <div className="teaching-table-wrap teaching-test-review-table-wrap"><table className="teaching-table teaching-test-review-table"><thead><tr>
             {mayExport && <th className="teaching-test-review-select"><input type="checkbox" aria-label="Вибрати всі видимі здані роботи" disabled={!exportable.length || exporting} checked={exportable.length > 0 && checkedAttempts.length === exportable.length} ref={node => { if (node) node.indeterminate = checkedAttempts.length > 0 && checkedAttempts.length < exportable.length }} onChange={event => setChecked(event.target.checked ? new Set(exportable.map(attempt => attempt.id)) : new Set())} /></th>}
             <th>Студент і місце</th><th>Варіант</th><th>Час</th><th>Автоматично</th><th>За перевіркою</th><th>Бонус</th><th>Разом</th><th>Стан</th><th>Робота</th>
           </tr></thead><tbody>{visibleAttempts.map(attempt => <tr key={attempt.id} data-selected={selected === attempt.id}>
             {mayExport && <td className="teaching-test-review-select"><input type="checkbox" aria-label={`Вибрати роботу · ${attempt.student_name || attempt.id.slice(-8)}`} disabled={attempt.status !== 'submitted' || exporting} checked={checked.has(attempt.id)} onChange={event => setChecked(previous => { const next = new Set(previous); if (event.target.checked) next.add(attempt.id); else next.delete(attempt.id); return next })} /></td>}
-            <td className="teaching-test-review-student"><strong>{attempt.student_name || 'Учасник групи'}</strong><small className="block text-muted-foreground">{groupNames.get(attempt.group_id) || 'Група'} · {attempt.id.slice(-8).toUpperCase()}</small><div className="teaching-test-review-rank">{attempt.status === 'submitted' ? <span>{attempt.rank || rankById.get(attempt.id)} місце</span> : <span>Виконує</span>}{attempt.bonus_winner && <span className="teaching-badge"><Trophy size={12} />Призове місце</span>}{attempt.integrity_summary && <span className="teaching-badge">{INTEGRITY_STATUS[attempt.integrity_summary.status || 'none']} · {attempt.integrity_summary.events} подій</span>}{drafts[attempt.id] && <span className="teaching-badge">Є правки</span>}</div></td>
+            <td className="teaching-test-review-student"><strong>{attempt.student_name || 'Учасник групи'}</strong><small className="block text-muted-foreground">{groupNames.get(attempt.group_id) || 'Група'} · Спроба №{attempt.attempt_number || attempt.retake_number || 1} · {attempt.id.slice(-8).toUpperCase()}</small><div className="teaching-test-review-rank">{attempt.status === 'submitted' ? <span>{attempt.rank || rankById.get(attempt.id)} місце</span> : <span>Виконує</span>}{attempt.bonus_winner && <span className="teaching-badge"><Trophy size={12} />Призове місце</span>}{attempt.integrity_summary && <span className="teaching-badge">{INTEGRITY_STATUS[attempt.integrity_summary.status || 'none']} · {attempt.integrity_summary.events} подій</span>}{drafts[attempt.id] && <span className="teaching-badge">Є правки</span>}</div></td>
             <td>{teachingTestVariantLabel(attempt)}</td><td className="teaching-test-review-time">{elapsedText(attempt.elapsed_seconds)}</td><td>{pointsText(attempt.auto_score)}</td><td>{pointsText(attempt.score)}</td><td>{resultsApproved ? `+${pointsText(attempt.bonus_score || 0)}` : 'Після перевірки'}</td><td><strong>{pointsText(resultsApproved ? attempt.final_score : attempt.score)}</strong><small className="block text-muted-foreground">із {current.max_points}</small></td><td>{qa && attempt.grade_published_at ? 'Тестовий бал опубліковано' : teachingTestReportResultStatus(attempt, resultsApproved, personalRetake && retakePublished)}{attempt.review_note && <p className="mt-2 text-xs text-muted-foreground">{attempt.review_note}</p>}</td><td><TeachingButton disabled={busy} onClick={() => setSelected(attempt.id)}>{selected === attempt.id ? 'Відкрито' : 'Перевірити'}</TeachingButton></td>
+          </tr>)}{visibleRelated.map(attempt => <tr key={attempt.id}>
+            {mayExport && <td />}
+            <td><strong>{attempt.student_name || 'Учасник групи'}</strong><small className="block text-muted-foreground">{groupNames.get(attempt.group_id) || 'Група'} · Спроба №{attempt.attempt_number || attempt.retake_number || 1}</small></td>
+            <td>{teachingTestVariantLabel(attempt)}</td><td>{teachingDate(attempt.submitted_at || attempt.started_at, true)}</td>
+            <td colSpan={3}>Окрема спроба · перевірка та публікація у її роботі</td>
+            <td>{pointsText(attempt.grade_published_at ? attempt.published_score : attempt.score)}</td>
+            <td>{attempt.status === 'submitted' ? attempt.grade_published_at ? 'Бал опубліковано' : 'Роботу здано' : 'Виконує'}</td>
+            <td><TeachingButton disabled={busy || hasDrafts || !onOpenRelatedTest} onClick={() => onOpenRelatedTest?.(attempt.test_id)}>Відкрити спробу №{attempt.attempt_number || attempt.retake_number || 1}</TeachingButton></td>
           </tr>)}</tbody></table></div> : <TeachingEmpty icon={<Search size={22} />} title="Робіт за фільтрами немає" description="Змініть групу, стан або пошуковий запит." />}
           {mayExport && <div className="teaching-test-export-bar" data-teaching-guide="review-exports">
             <div className="teaching-test-export-control">
