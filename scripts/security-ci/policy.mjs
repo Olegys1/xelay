@@ -1,5 +1,10 @@
 // Keep additions explicit: a busy local checkout can contain unrelated untracked tests.
 export const TASK_FILES = Object.freeze([
+  'tests/business-regular-database.test.mjs',
+  'src/components/business/RegularLessons.tsx',
+  'src/components/business/RegularLessons.css',
+  'supabase/migrations/20261203175426_regular_lessons_billing.sql',
+  'supabase/migrations/20261203180534_regular_notifications_polish.sql',
   'tests/business-urgent-commission.test.mjs',
   'supabase/migrations/20261203144718_urgent_lesson_commissions.sql',
   'supabase/migrations/20261203160308_question_timer_minimum_30_seconds.sql',
@@ -964,6 +969,7 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'tests/business-regular-database.test.mjs',
   'tests/business-urgent-commission.test.mjs',
   'tests/teaching-question-timer-minimum.test.mjs',
   'tests/teaching-proctoring-pause.test.mjs',
