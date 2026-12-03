@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react'
 import { ArrowRight, ArrowUpRight, BookOpen, BriefcaseBusiness, FileText, Plus, ShieldCheck, Users } from 'lucide-react'
 import type { CareerApplication, Company, Opportunity } from '../../lib/opportunities/types'
 import './OrganizationOverview.css'
-import { OrganizationSculpture } from './OrganizationSculpture'
+import { BusinessGuide } from '../business/BusinessGuide'
+import '../business/BusinessWorkspace.css'
 
 type OverviewDestination = 'offers' | 'applications' | 'messages' | 'profile'
 type OverviewProps = {
@@ -26,45 +27,45 @@ export function OrganizationOverview({ school, company, offers, applications, on
   const inReview = company?.status === 'pending'
   const next = !verified ? {
     icon: ShieldCheck,
-    label: inReview ? 'Ваш профіль на перевірці' : 'Почнемо з довіри',
+    label: inReview ? 'Ваш профіль на перевірці' : 'Підтвердьте організацію',
     description: inReview ? 'Тим часом підготуйте першу публікацію.' : 'Підтвердьте організацію, щоб публікувати можливості.',
     action: inReview ? 'Створити чернетку' : 'Підтвердити організацію',
     onClick: inReview ? onCreate : onVerify,
   } : newApplications > 0 ? {
-    icon: Users, label: 'На вас чекають нові знайомства',
+    icon: Users, label: 'Нові заявки',
     description: `Нових заявок: ${newApplications}. Познайомтеся зі студентами та оберіть наступний крок.`,
     action: 'Переглянути заявки', onClick: () => onNavigate('applications', 'sent'),
   } : changes > 0 ? {
-    icon: FileText, label: 'Ще трохи — і можна публікувати',
+    icon: FileText, label: 'Уточніть публікації',
     description: `Пропозицій із зауваженнями модератора: ${changes}.`,
     action: 'Переглянути зауваження', onClick: () => onNavigate('offers', 'changes'),
   } : drafts > 0 ? {
-    icon: FileText, label: 'Ваші ідеї вже чекають на старт',
+    icon: FileText, label: 'Продовжіть чернетку',
     description: `Незавершених чернеток: ${drafts}. Поверніться, коли зручно.`,
     action: 'До чернеток', onClick: () => onNavigate('offers', 'draft'),
   } : {
     icon: school ? BookOpen : BriefcaseBusiness,
-    label: pending ? 'Публікації на перевірці' : 'Простір для вашої наступної ідеї',
-    description: pending ? `На розгляді команди Xelay: ${pending}. Рішення буде у сповіщеннях.` : school ? 'Додайте програму, на яку ви самі хотіли б записатися.' : 'Розкажіть, кого ви шукаєте і що можете запропонувати.',
+    label: pending ? 'Публікації на перевірці' : school ? 'Відкрийте набір на курс' : 'Опублікуйте першу вакансію',
+    description: pending ? `На розгляді команди Xelay: ${pending}. Рішення буде у сповіщеннях.` : school ? 'Вкажіть програму, ціну та дати навчання.' : 'Вкажіть завдання, оплату та графік роботи.',
     action: pending ? 'Переглянути статус' : school ? 'Додати курс' : 'Створити вакансію',
     onClick: pending ? () => onNavigate('offers', 'pending') : onCreate,
   }
   const metrics = [
     { value: published, label: school ? 'Схвалені курси' : 'Схвалені публікації', target: 'offers' as const, status: 'approved', note: 'Пройшли перевірку Xelay' },
-    { value: newApplications, label: 'Нові заявки', target: 'applications' as const, status: 'sent', note: 'На першому етапі знайомства' },
-    { value: invited, label: school ? 'Запрошення на навчання' : 'Запрошення на співбесіду', target: 'applications' as const, status: 'invited', note: 'Наступний крок знайомства' },
-    { value: drafts, label: 'Ваші чернетки', target: 'offers' as const, status: 'draft', note: 'Збережені до слушного моменту' },
+    { value: newApplications, label: 'Нові заявки', target: 'applications' as const, status: 'sent', note: 'Очікують вашої відповіді' },
+    { value: invited, label: school ? 'Запрошення на навчання' : 'Запрошення на співбесіду', target: 'applications' as const, status: 'invited', note: 'Запрошення надіслано' },
+    { value: drafts, label: 'Ваші чернетки', target: 'offers' as const, status: 'draft', note: 'Ще не опубліковані' },
   ]
 
   return <>
     <section className="org-editorial-hero" aria-labelledby="organization-overview-title">
       <div className="org-editorial-copy">
-        <div className="org-editorial-eyebrow"><span className="org-editorial-line" /><span>{school ? 'НАВЧАЙТЕ. НАДИХАЙТЕ. ЗРОСТАЙТЕ.' : 'ЛЮДИ СТВОРЮЮТЬ МОЖЛИВОСТІ.'}</span></div>
-        <h1 id="organization-overview-title">{school ? <>Ваші знання.<br /><em>Їхній новий початок.</em></> : <>Ваша наступна<br /><em>сильна команда.</em></>}</h1>
-        <p>{school ? 'Знайдіть тих, хто хоче більшого. Від першого інтересу до навчання — разом із Xelay.' : 'Знайомтеся зі студентами, з якими хочеться будувати майбутнє. Перша розмова починається тут.'}</p>
-        <div className="org-editorial-actions"><button type="button" className="org-button org-create-button" onClick={onCreate}><Plus size={17} />{school ? 'Створити курс' : 'Створити можливість'}<ArrowUpRight size={17} /></button><button type="button" className="org-editorial-secondary" onClick={() => onNavigate('offers')}>{school ? 'Мої програми' : 'Мої публікації'}<ArrowRight size={16} /></button></div>
+        <div className="org-editorial-eyebrow"><span className="org-editorial-line" /><span>{school ? 'XELAY ДЛЯ ШКІЛ' : 'XELAY ДЛЯ БІЗНЕСУ'}</span></div>
+        <h1 id="organization-overview-title">{company?.name || (school ? 'Кабінет школи' : 'Кабінет компанії')}</h1>
+        <p>{school ? 'Керуйте курсами, відповідайте на заявки й стежте за набором.' : 'Публікуйте вакансії та навчання, відповідайте студентам і порівнюйте результати.'}</p>
+        <div className="org-editorial-actions"><button type="button" className="org-button org-create-button" onClick={onCreate}><Plus size={17} />{school ? 'Створити курс' : 'Додати вакансію'}<ArrowUpRight size={17} /></button><button type="button" className="org-editorial-secondary" onClick={() => onNavigate('offers')}>{school ? 'Мої програми' : 'Мої публікації'}<ArrowRight size={16} /></button></div>
       </div>
-      <OrganizationSculpture school={school} />
+      <BusinessGuide kind={school ? 'school' : 'company'} />
     </section>
 
     <section className="org-next-step" aria-label="Ваш наступний крок">

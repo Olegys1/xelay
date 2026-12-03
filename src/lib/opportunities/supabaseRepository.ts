@@ -4,6 +4,7 @@ import { privateDocumentPath } from './privateDocument'
 import { authEmailRedirect } from '../authEmail'
 import { registrationPrivacyFailure } from '../authRegistration'
 import { PERSONAL_DATA_CONSENT_VERSION, PRIVACY_POLICY_VERSION } from '../legal'
+import { decodeListingAnalytics } from '../business/listingAnalyticsRepository'
 import type { CareerApplication, CareerFile, OpportunitiesRepository, WorkspaceCommand, WorkspaceSnapshot } from './types'
 
 const BUCKET = 'opportunities-private'
@@ -34,8 +35,14 @@ function friendlyError(error: { message?: string } | null): Error {
   const privacyFailure = registrationPrivacyFailure(error)
   if (privacyFailure) return new Error(privacyFailure.message)
   const message = error?.message ?? ''
-  const code = message.match(/OPPORTUNITIES_[A-Z_]+/)?.[0]
+  const code = message.match(/(?:OPPORTUNITIES|BUSINESS)_[A-Z_]+/)?.[0]
   const descriptions: Record<string, string> = {
+    BUSINESS_PLAN_REQUIRED: 'Потрібен активний оплачений тариф із цією можливістю.',
+    BUSINESS_TARGETING_LEVEL: 'Ця деталізація аудиторії не входить у ваш тариф.',
+    BUSINESS_CANDIDATE_QUOTA: 'Ліміт нових запрошень за 30 днів використано.',
+    BUSINESS_INVITE_UNAVAILABLE: 'Нове запрошення цьому студенту зараз недоступне.',
+    BUSINESS_DIRECT_NOT_ACCEPTED: 'Спочатку студент має прийняти запрошення.',
+    BUSINESS_RATE_LIMIT: 'Забагато повідомлень. Спробуйте трохи пізніше.',
     OPPORTUNITIES_DEVELOPMENT: 'Розділ ще розробляється. Доступ буде відкрито після запуску.',
     OPPORTUNITIES_AUTH_REQUIRED: 'Увійдіть до облікового запису.',
     OPPORTUNITIES_FORBIDDEN: 'У вас немає доступу до цієї дії.',
@@ -45,6 +52,8 @@ function friendlyError(error: { message?: string } | null): Error {
     OPPORTUNITIES_RESUME_REQUIRED: 'Спочатку заповніть і збережіть резюме.',
     OPPORTUNITIES_ALREADY_APPLIED: 'Ви вже відгукнулися на цю пропозицію.',
     OPPORTUNITIES_CLOSED: 'Подання заявок завершено.',
+    OPPORTUNITIES_AVAILABILITY_STATE: 'Поточний статус публікації не дозволяє цю дію. Оновіть сторінку.',
+    OPPORTUNITIES_LISTING_NOT_RESUMABLE: 'Цю публікацію не можна поновити без перевірки. Відкрийте її та перегляньте поточний статус.',
     OPPORTUNITIES_VERIFICATION_REQUIRED: 'Спочатку компанія має пройти перевірку.',
     OPPORTUNITIES_PAYMENT_REQUIRED: 'Запуск потребує погодженого та оплаченого замовлення.',
     OPPORTUNITIES_MANUAL_INVOICE_ONLY: 'Автоматичну оплату ще не підключено. Використайте погоджений рахунок.',
@@ -60,19 +69,33 @@ function friendlyError(error: { message?: string } | null): Error {
 }
 
 /** Production adapter. Every operation is checked again by authenticated database functions. */
-export function createSupabaseOpportunitiesRepository(): OpportunitiesRepository {
+export type OpportunitiesRpc = (name: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ data: any; error: { message?: string } | null }>
+export function createSupabaseOpportunitiesRepository(options: { rpc?: OpportunitiesRpc; capabilities?: OpportunitiesRepository['capabilities']; files?: Pick<OpportunitiesRepository, 'upload' | 'uploadCover' | 'coverUrl' | 'fileUrl'> } = {}): OpportunitiesRepository {
+  const rpc: OpportunitiesRpc = options.rpc || (async (name, args, signal) => { const query = supabase.rpc(name, args); return signal ? await query.abortSignal(signal) : await query })
+  const injectedFileGuard = () => { if (options.rpc && !options.files) throw new Error('Завантаження файлів у цьому серверному середовищі ще не підключено.') }
+  async function businessRpc(name: string, args: Record<string, unknown>, signal?: AbortSignal) { const { data, error } = await rpc(name,args,signal); if (error) throw friendlyError(error); return data }
+
   return {
-    mode: 'supabase',
-    async uploadCover(file, companyId) { return opportunitiesFeature('cover', { action: 'upload', companyId, name: file.name, mime: file.type, data: await coverBase64(file) }) },
-    async coverUrl(cover) { return URL.createObjectURL(await opportunitiesFeature('cover', { action: 'view', id: cover.id }, true)) },
+    mode: 'supabase', capabilities: options.capabilities,
+    listingMetrics: options.capabilities?.listingMetrics ? async (companyId, days, signal) => decodeListingAnalytics(await businessRpc('xelay_business_listing_metrics',{p_company_id:companyId,p_days:days},signal),companyId,days) : undefined,
+    recordListingEvent: options.capabilities?.listingMetrics ? async (opportunityId,type,requestId) => {
+      const data=await businessRpc('xelay_business_listing_event',{p_opportunity_id:opportunityId,p_type:type,p_request_id:requestId})
+      if(typeof data!=='boolean')throw new Error('Не вдалося зберегти показ публікації.')
+      return data
+    } : undefined,
+    async audienceOptions(companyId) { return businessRpc('xelay_business_audience_options', { p_company_id: companyId }) },
+    async candidates(companyId, filters, signal) { return businessRpc('xelay_business_candidates', { p_company_id: companyId, p_filters: filters }, signal) },
+    async recruiting(command) { return businessRpc('xelay_business_recruiting', { p_command: command }) },
+    async uploadCover(file, companyId) { if (options.files) return options.files.uploadCover(file, companyId); injectedFileGuard(); return opportunitiesFeature('cover', { action: 'upload', companyId, name: file.name, mime: file.type, data: await coverBase64(file) }) },
+    async coverUrl(cover) { if (options.files) return options.files.coverUrl(cover); injectedFileGuard(); return URL.createObjectURL(await opportunitiesFeature('cover', { action: 'view', id: cover.id }, true)) },
     async conversation(id, signal) {
-      const { data, error } = await supabase.rpc('xelay_opportunities_conversation', { p_id: id }).abortSignal(signal)
+      const { data, error } = await rpc('xelay_opportunities_conversation', { p_id: id }, signal)
       if (error) throw friendlyError(error)
       if (data !== null && (typeof data !== 'object' || data.id !== id || !Array.isArray(data.messages))) throw new Error('Не вдалося оновити переписку.')
       return data as CareerApplication | null
     },
     async load() {
-      const { data, error } = await supabase.rpc('xelay_opportunities_workspace')
+      const { data, error } = await rpc('xelay_opportunities_workspace', {})
       if (error) throw friendlyError(error)
       if (!data || typeof data !== 'object' || !data.actor || !Array.isArray(data.opportunities)) {
         throw new Error('Не вдалося завантажити розділ можливостей.')
@@ -80,12 +103,13 @@ export function createSupabaseOpportunitiesRepository(): OpportunitiesRepository
       return data as WorkspaceSnapshot
     },
     async execute(command: WorkspaceCommand) {
-      const { data, error } = await supabase.rpc('xelay_opportunities_command', { p_command: command })
+      const { data, error } = await rpc('xelay_opportunities_command', { p_command: command })
       if (error) throw friendlyError(error)
       if (!data?.actor) throw new Error('Не вдалося оновити дані. Перезавантажте розділ.')
       return data as WorkspaceSnapshot
     },
     async upload(file: File, kind: CareerFile['kind']) {
+      if (options.files) return options.files.upload(file,kind); injectedFileGuard()
       if (!['resume', 'company', 'opportunity'].includes(kind) || file.size < 5 || file.size > MAX_BYTES
         || !/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')) {
         throw new Error('Дозволені PDF-файли до 10 МБ.')
@@ -114,7 +138,7 @@ export function createSupabaseOpportunitiesRepository(): OpportunitiesRepository
         await supabase.storage.from(BUCKET).remove([path])
         throw error instanceof Error ? error : new Error('Не вдалося перевірити PDF.')
       }
-      const { data, error } = await supabase.rpc('xelay_opportunities_register_file', { p_file: {
+      const { data, error } = await rpc('xelay_opportunities_register_file', { p_file: {
         id, path, name: file.name.slice(0, 180), size: file.size, mime: 'application/pdf', ownerId: user.id, kind,
       } })
       if (error || !data) {
@@ -126,6 +150,7 @@ export function createSupabaseOpportunitiesRepository(): OpportunitiesRepository
       return data as CareerFile
     },
     async fileUrl(file: CareerFile) {
+      if (options.files) return options.files.fileUrl(file); injectedFileGuard()
       if ((file?.kind === 'company' || file?.kind === 'resume')) return new URL(privateDocumentPath(file.id), window.location.origin).href
       if (!file?.path || !/^[a-f0-9-]+\/(resume|company|opportunity)\/[a-f0-9-]+\.pdf$/i.test(file.path)) {
         throw new Error('Некоректний документ.')

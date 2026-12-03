@@ -4,6 +4,7 @@ import { randomUUID, webcrypto } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { teacherModuleLoader } from './helpers/loadTeacherModule.mjs'
 
 function load(path, imports, globals = {}) {
   const module = { exports: {} }
@@ -55,6 +56,7 @@ test('company and résumé links are authenticated; public opportunity attachmen
   const signed = [], { api } = client()
   const supabase = { storage: { from() { return { async createSignedUrl(...args) { signed.push(args); return { data: { signedUrl: 'https://example.test/signed' } } } } } } }
   const { createSupabaseOpportunitiesRepository } = load('src/lib/opportunities/supabaseRepository.ts', {
+    '../business/listingAnalyticsRepository': teacherModuleLoader()('src/lib/business/listingAnalyticsRepository.ts'),
     '../supabase': { supabase }, './privateDocument': api, '../authEmail': {}, '../authRegistration': {}, '../legal': {}, './featureApi': { opportunitiesFeature() { throw Error('Cover endpoint forbidden in PDF flow') }, coverBase64() { throw Error('Cover encoding forbidden in PDF flow') } },
   }, { window: { location: { origin: 'https://www.xelay.ink' } } })
   const repo = createSupabaseOpportunitiesRepository()

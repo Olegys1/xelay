@@ -1,3 +1,4 @@
+import type { ListingAudience, AudienceOptions, CandidateFilters, CandidateSearchPage, RecruitingCommand, RecruitingState } from './recruiting'
 export type WorkspaceRole = 'student' | 'company' | 'school' | 'admin'
 export type OrganizationKind = 'company' | 'school'
 export type OpportunityKind = 'job' | 'internship' | 'course' | 'event' | 'scholarship' | 'offer'
@@ -13,6 +14,10 @@ export interface Company {
   logo: string; color: string; status: ReviewStatus; partner: boolean; reviewNote: string; createdAt: string;
 }
 export interface Opportunity {
+  audience?: ListingAudience;
+  audienceMatch?: boolean | null;
+  /** Server-managed: only an unchanged publisher pause can be resumed without review. */
+  publisherPaused?: boolean;
   cover?: OpportunityCoverFile | null;
   syllabus?: string; instructors?: string; schedule?: string;
   id: string; revision: number; companyId: string; kind: OpportunityKind; title: string; summary: string; description: string;
@@ -41,6 +46,7 @@ export interface ResumeReview {
 export interface ResumeReviewItem { resume: CareerResume; review: ResumeReview }
 export interface ApplicationMessage { id: string; authorId: string; authorName: string; body: string; createdAt: string }
 export interface CareerApplication {
+  opportunityTitle?: string;
   resumeShared?: boolean;
   id: string; opportunityId: string; companyId: string; studentId: string; studentName: string;
   message: string; contact: string; resumeSnapshot: CareerResume; status: ApplicationStatus;
@@ -78,7 +84,7 @@ export interface WorkspaceSnapshot {
 }
 export type WorkspaceCommand =
   | { type: 'resume.save'; resume: CareerResume }
-  | { type: 'resume.submit'; expectedVersion: number }
+  | { type: 'resume.submit'; expectedVersion: number; discoverable?: boolean }
   | { type: 'resume.withdraw'; expectedVersion: number }
   | { type: 'resume.visibility'; visible: boolean }
   | { type: 'resume.review'; ownerId: string; expectedVersion: number; status: 'approved' | 'changes' | 'rejected'; note: string; verifiedCredentialIds: string[] }
@@ -89,6 +95,7 @@ export type WorkspaceCommand =
   | { type: 'company.member'; id: string; status: 'accepted' | 'revoked' }
   | { type: 'opportunity.save'; opportunity: Opportunity }
   | { type: 'opportunity.submit'; id: string }
+  | { type: 'opportunity.availability'; id: string; expectedRevision: number; action: 'pause' | 'resume' | 'close' }
   | { type: 'opportunity.review'; id: string; expectedRevision: number; status: 'approved' | 'changes' | 'rejected' | 'paused' | 'closed'; note: string }
   | { type: 'saved.toggle'; id: string }
   | { type: 'hidden.toggle'; id: string }
@@ -109,8 +116,16 @@ export type WorkspaceCommand =
   | { type: 'settings.save'; settings: WorkspaceSettings }
 
 export type OpportunityCoverFile = { id: string; name: string; companyId: string }
+export interface ListingMetricsCount { impressions: number; opens: number; visitors: number; applications: number }
+export interface ListingAnalytics { companyId: string; days: 7 | 30 | 90; generatedAt: string; totals: ListingMetricsCount; offers: (ListingMetricsCount & { opportunityId: string })[] }
 
 export interface OpportunitiesRepository {
+  readonly capabilities?: { business?: boolean; recruiting?: boolean; listingMetrics?: boolean };
+  listingMetrics?(companyId: string, days: 7 | 30 | 90, signal?: AbortSignal): Promise<ListingAnalytics>;
+  recordListingEvent?(opportunityId: string, type: 'impression' | 'open', requestId: string): Promise<boolean>;
+  audienceOptions?(companyId: string): Promise<AudienceOptions>;
+  candidates?(companyId: string, filters: CandidateFilters, signal?: AbortSignal): Promise<CandidateSearchPage>;
+  recruiting?(command: RecruitingCommand): Promise<RecruitingState>;
   uploadCover(file: File, companyId: string): Promise<OpportunityCoverFile>;
   coverUrl(cover: OpportunityCoverFile): Promise<string>;
   readonly mode: 'local' | 'supabase';

@@ -1,0 +1,16 @@
+.bp-server .bp-plan.is-selected { outline: 2px solid var(--bp-accent, #88405a); outline-offset: 3px; }
+.bp-server .bp-plan-name { font-size: 20px; margin: 0; }
+.bp-server .bp-price { font-size: clamp(23px, 2.2vw, 34px); }
+.bp-server .bp-price > span { font-size: 22px; }
+.bp-server .bp-feedback p { margin: 6px 0 0; }
+.bp-server .bp-selected-plan, .bp-server .bp-checkout-review { border: 1px solid var(--bp-line, #dfd5da); border-radius: 16px; padding: 24px; }
+.bp-server .bp-checkout-review { scroll-margin-top: 24px; }
+.bp-server-comparison { overflow-x: auto; }
+.bp-server-comparison table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.bp-server-comparison th, .bp-server-comparison td { padding: 15px; text-align: left; border-bottom: 1px solid var(--bp-line, #dfd5da); min-width: 150px; vertical-align: top; }
+.bp-server-comparison th { font-weight: 600; }
+.bp-server select { width: 100%; padding: 12px; border: 1px solid var(--bp-line, #dfd5da); border-radius: 8px; color: inherit; background: inherit; font: inherit; }
+.bp-server .bp-offer ul { line-height: 1.8; padding-left: 20px; }
+.bp-server .bp-offer, .bp-server .bp-admin-request { margin-bottom: 18px; }
+.bp-server .bp-order-list article { flex-wrap: wrap; }
+@media (max-width: 640px) { .bp-server .bp-form-grid { grid-template-columns: 1fr; } .bp-server .bp-heading { align-items: flex-start; } .bp-server .bp-selected-plan, .bp-server .bp-checkout-review { padding: 18px; } }

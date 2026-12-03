@@ -63,11 +63,11 @@ export function DiscoveryCategories({ selected, items, onSelect }: {
 export const isWorkOffer = (item: Opportunity) => item.kind === 'job' || item.kind === 'internship'
 
 interface CardProps {
-  item: Opportunity; company?: Company; promoted: boolean; expired: boolean; saved: boolean; busy: boolean;
+  item: Opportunity; company?: Company; promoted: boolean; promotionLabel?: string; expired: boolean; saved: boolean; busy: boolean;
   compared: boolean; showDeadline: boolean; weeklyLessons?: readonly WeeklyLesson[]; elementRef: RefObject<HTMLElement | null>;
   onCompare: () => void; onOpen: () => void; onSave: () => void;
 }
-export function DiscoveryCard({ item, company, promoted, expired, saved, busy, compared, showDeadline, weeklyLessons, elementRef, onCompare, onOpen, onSave }: CardProps) {
+export function DiscoveryCard({ item, company, promoted, promotionLabel = 'Реклама', expired, saved, busy, compared, showDeadline, weeklyLessons, elementRef, onCompare, onOpen, onSave }: CardProps) {
   const work = isWorkOffer(item)
   const course = item.kind === 'course'
   const match = work ? compareWeek(item.schedule, weeklyLessons) : null
@@ -76,7 +76,7 @@ export function DiscoveryCard({ item, company, promoted, expired, saved, busy, c
   const dateParts = eventDate && /^(\d{1,2})\s+(.+)$/u.exec(eventDate)
   const save = <button type="button" className="od-icon" aria-label={saved ? 'Прибрати зі збереженого' : 'Зберегти можливість'} aria-pressed={saved} onClick={onSave} disabled={busy}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'} /></button>
   const kind = item.kind === 'internship' ? 'Стажування' : item.kind === 'job' ? 'Вакансія' : course ? 'Курс' : item.kind === 'event' ? 'Подія' : item.direction
-  const tags = <>{promoted && <span className="od-disclosure">Реклама</span>}{expired && <span className="od-disclosure">Завершено</span>}</>
+  const tags = <>{promoted && <span className="od-disclosure">{promotionLabel}</span>}{item.audienceMatch === true && <span className="od-disclosure">{item.audience?.programmeId ? 'Для твоєї програми' : 'Для твого факультету'}</span>}{expired && <span className="od-disclosure">Завершено</span>}</>
   const deadline = showDeadline && item.deadline && <span className="od-due"><CalendarDays size={13} aria-hidden="true" />{expired ? 'Термін минув' : 'Відгук до'} <time dateTime={item.deadline}>{dateLabel(item.deadline)}</time></span>
   if (!work) return <article ref={elementRef} className={'op-student-card od-story od-story-' + item.kind}>
     <button type="button" className="od-poster" onClick={onOpen} aria-label={'Детальніше: ' + item.title}>
