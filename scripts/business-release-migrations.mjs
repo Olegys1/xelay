@@ -18,4 +18,6 @@ export const businessReleaseMigrations=[
  '20261202205247_business_live_checkout.sql',
  '20261203092037_business_direct_commissions.sql',
  '20261203144718_urgent_lesson_commissions.sql',
+ '20261203175426_regular_lessons_billing.sql',
+ '20261203180534_regular_notifications_polish.sql',
 ]

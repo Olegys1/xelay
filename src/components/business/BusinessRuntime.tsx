@@ -1,3 +1,4 @@
+import {RegularLessons,type RegularView} from './RegularLessons'
 import {useCallback,useMemo,useState} from 'react'
 import {Link} from '@tanstack/react-router'
 import {supabase} from '../../lib/supabase'
@@ -27,18 +28,20 @@ function BusinessRuntimeContents({surface,onSignOut}:{surface:'business'|'studen
 }
 function BusinessActorRuntime({surface,onSignOut}:{surface:'business'|'student';onSignOut?:()=>void}){
  const {data}=useOpportunities(),actor=data.actor,admin=actor.role==='admin',organization=['company','school'].includes(actor.role)
- const [tab,setTab]=useState<'opportunities'|'tutors'|'events'|'plans'|'promotion'|'commissions'>(surface==='business'&&!organization&&!admin?'tutors':'opportunities')
+ const [tab,setTab]=useState<'opportunities'|'tutors'|'events'|'plans'|'promotion'|'commissions'|'regular'>(surface==='business'&&!organization&&!admin?'tutors':'opportunities')
  const [selection,setSelection]=useState<PaymentSelection|null>(null),[revision,setRevision]=useState(0),[target,setTarget]=useState<(BusinessNotificationTarget&{token:number})>()
  const tutors=useMemo(()=>createSupabaseTutoringRepository(supabase),[]),organizers=useMemo(()=>createSupabaseOrganizerRepository(supabase),[]),notifications=useMemo(()=>createServerBusinessNotificationRepository(supabase),[])
  const owner=surface==='business',kind=tab==='tutors'?'tutor':'organizer'
+ const regularRequest=useCallback(async(_path:string,command?:unknown):Promise<RegularView>=>{const result=await supabase.rpc('xelay_regular_lessons',{command});if(result.error)throw new Error(result.error.message);return result.data as RegularView},[])
  const changed=useCallback(()=>setRevision(n=>n+1),[])
- function open(value:BusinessNotificationTarget){setTarget({...value,token:Date.now()});setTab(value.view==='promotion'?'promotion':value.module==='tutoring'?'tutors':value.module==='organizers'?'events':value.module==='plans'?'plans':'opportunities')}
+ function open(value:BusinessNotificationTarget){setTarget({...value,token:Date.now()});setTab(value.view.startsWith('regular')?'regular':value.view==='promotion'?'promotion':value.module==='tutoring'?'tutors':value.module==='organizers'?'events':value.module==='plans'?'plans':'opportunities')}
  const navTarget=target?{section:target.view,entityId:target.entityId,token:target.token}:undefined
  const payPlan=(order:{id:string;amountMinor:number})=>setSelection({id:order.id,kind:'plan',amountMinor:order.amountMinor})
  const payPromotion=async(id:string)=>{setSelection({id,kind:'promotion'})}
  const actorForNotices:{id:string;role:BusinessNotificationRole}={id:actor.id,role:admin?'admin':organization?actor.role as 'company'|'school':owner?kind:'student'}
  return <div className="xb-runtime">
  <nav className="xb-runtime-nav" aria-label={owner?'Кабінети Xelay':'Розділи можливостей'}>
+ {(!organization||admin)&&<button aria-pressed={tab==='regular'} onClick={()=>setTab('regular')}>Регулярні заняття</button>}
  {(organization||admin||!owner)&&<button aria-pressed={tab==='opportunities'} onClick={()=>setTab('opportunities')}>{admin?'Компанії та школи':organization?'Мій кабінет':'Можливості'}</button>}
  {(!organization||admin)&&<><button aria-pressed={tab==='tutors'} onClick={()=>setTab('tutors')}>{owner&&!admin?'Кабінет репетитора':'Репетитори'}</button><button aria-pressed={tab==='events'} onClick={()=>setTab('events')}>{owner&&!admin?'Кабінет організатора':'Події'}</button></>}
  {(!organization||admin)&&<button aria-pressed={tab==='commissions'} onClick={()=>setTab('commissions')}>{owner?'Комісія Xelay':'Оплата подій'}</button>}
@@ -47,7 +50,7 @@ function BusinessActorRuntime({surface,onSignOut}:{surface:'business'|'student';
  <div className="xb-runtime-actions">{owner&&<BusinessPayments userId={actor.id} selection={selection} onClose={()=>setSelection(null)} onChanged={changed}/>}<BusinessNotificationCenter audience={actorForNotices} repository={notifications} onOpen={open}/>{onSignOut&&<button onClick={onSignOut}>Вийти</button>}</div>
  </nav>
  <div key={revision}>
- {tab==='commissions'?<BusinessCommissions key={actor.id} client={supabase} userId={actor.id} owner={owner} onCheckout={setSelection}/>:tab==='tutors'?<TutorsWorkspace repository={tutors} actor={{id:actor.id,name:actor.name,role:admin?'admin':owner?'tutor':'student'}} mode={admin?'admin':owner?'tutor':'student'} notificationTarget={navTarget} plansContent={<ServerBusinessPlans client={supabase} kind="tutor" onCheckout={payPlan}/>} promotionContent={<ServerPromotions client={supabase} kind="tutor" onCheckout={payPromotion}/>}/>
+ {tab==='regular'?<RegularLessons initialSection={target?.view==='regular-finance'?'finance':'lessons'} actor={{id:actor.id,role:admin?'admin':owner?'tutor':'student'}} request={regularRequest} onCheckout={id=>setSelection({id,kind:'commission'})}/>:tab==='commissions'?<BusinessCommissions key={actor.id} client={supabase} userId={actor.id} owner={owner} onCheckout={setSelection}/>:tab==='tutors'?<TutorsWorkspace repository={tutors} actor={{id:actor.id,name:actor.name,role:admin?'admin':owner?'tutor':'student'}} mode={admin?'admin':owner?'tutor':'student'} notificationTarget={navTarget} plansContent={<ServerBusinessPlans client={supabase} kind="tutor" onCheckout={payPlan}/>} promotionContent={<ServerPromotions client={supabase} kind="tutor" onCheckout={payPromotion}/>}/>
  :tab==='events'?<OrganizerWorkspace repository={organizers} actor={{id:actor.id,name:actor.name,role:admin?'admin':owner?'organizer':'student'}} mode={admin?'admin':owner?'organizer':'student'} notificationTarget={navTarget} plansContent={<ServerBusinessPlans client={supabase} kind="organizer" onCheckout={payPlan}/>} promotionContent={id=><ServerPromotions client={supabase} kind="organizer" initialTargetId={id} onCheckout={payPromotion}/>}/>
  :tab==='promotion'?<ServerPromotions client={supabase} admin={admin} onCheckout={payPromotion}/>
  :tab==='plans'?<ServerBusinessPlans client={supabase} admin={admin} onCheckout={payPlan}/>
