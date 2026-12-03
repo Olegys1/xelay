@@ -104,7 +104,7 @@ export function validateEasyImportedQuestion(item: TeachingTestQuestion): string
 function validateImportedQuestion(item: TeachingTestQuestion, allowUnanswered: boolean): string | null {
   if (!item.text.trim() || item.text.length > 10000) return 'Умова має містити від 1 до 10000 символів.'
   if (!Number.isFinite(item.points) || item.points < 0.01 || item.points > 10000 || Math.abs(item.points * 100 - Math.round(item.points * 100)) > 0.000001) return 'Бали мають бути від 0,01 до 10000 з точністю до сотих.'
-  if (item.time_limit_seconds !== null && (!Number.isInteger(item.time_limit_seconds) || item.time_limit_seconds < 1 || item.time_limit_seconds > 86400)) return 'Час запитання має бути від 1 до 86400 секунд або порожнім.'
+  if (item.time_limit_seconds !== null && (!Number.isInteger(item.time_limit_seconds) || item.time_limit_seconds < 30 || item.time_limit_seconds > 86400)) return 'Час запитання має бути від 30 до 86400 секунд або порожнім.'
   if (item.options.length > 30 || item.options.some(option => !option.text.trim() || option.text.length > 2000)) return 'Варіантів має бути не більше 30, кожен від 1 до 2000 символів.'
   if (['choice', 'multiple', 'sequence', 'sequence_select'].includes(item.kind) && item.options.length < 2) return 'Потрібні щонайменше два варіанти відповіді.'
   const optionIds = item.options.map(option => option.id)

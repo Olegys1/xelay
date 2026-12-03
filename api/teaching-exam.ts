@@ -1,3 +1,4 @@
+import { localTeachingProctoring } from '../server/teachingProctoringAvailability.js'
 import { authenticateRequest, billingConfiguration, privateResponse } from '../server/billing.js'
 import { validateExamEnvelope } from '../server/teachingExam.js'
 
@@ -8,6 +9,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'TEST_INVALID_INPUT' })
   try {
     const origin = billingConfiguration().origin
+    if (!localTeachingProctoring(origin)) return res.status(503).json({ error: 'TEST_EXAM_UNAVAILABLE' })
     if (!origin) throw new Error('TEST_EXAM_UNAVAILABLE')
     const { body, url, proof } = validateExamEnvelope(req, origin)
     const auth = await authenticateRequest(req)

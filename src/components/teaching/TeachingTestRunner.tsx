@@ -1,3 +1,4 @@
+import { localTeachingProctoring } from '../../lib/teachingProctoringAvailability'
 import { TeachingIntegrityMonitor } from './TeachingIntegrityMonitor'
 import { TeachingIntegrityReport } from './TeachingIntegrityReport'
 import { TeachingSebLaunch } from './TeachingSebLaunch'
@@ -185,7 +186,7 @@ function TeachingTestResolver({ repository, testId, groupId, userId, qa = false,
       if (!source) throw new Error('TEST_FORBIDDEN')
       const staff = isStaff(source)
       if (staff && !userId) throw new Error('TEST_FORBIDDEN')
-      if (!staff && source.testing_mode === 'exam' && source.exam_launch === 'managed' && source.my_attempt?.status !== 'submitted') {
+      if (localTeachingProctoring() && !staff && source.testing_mode === 'exam' && source.exam_launch === 'managed' && source.my_attempt?.status !== 'submitted') {
         if (active) setManagedLaunch(true)
         return
       }
@@ -623,7 +624,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
     </TeachingModal>}
     <div ref={fullscreenRoot} className="teaching-test-screen" data-active={inProgress || undefined}>
     <div className="teaching-tests teaching-test-screen-content">
-      {!practice && test?.integrity?.level === 'maximum' && <TeachingIntegrityMonitor test={test} attempt={attempt} owner={attempt?.user_id || userId || ''} repository={repository} onReady={setIntegrityReady}/>}
+      {localTeachingProctoring() && !practice && test?.integrity?.level === 'maximum' && <TeachingIntegrityMonitor test={test} attempt={attempt} owner={attempt?.user_id || userId || ''} repository={repository} onReady={setIntegrityReady}/>}
       {practice && <p className="teaching-note" role="note">Це ваше пробне проходження. Відповіді зберігаються лише в цій вкладці до 24 годин. Оцінки, журнал, бонуси та рейтинг студентів не змінюються.</p>}
       {qa && <p className="teaching-note" role="note">Це тестова спроба в «ооо 1». Відповіді зберігаються на сервері. Опублікований тестовий бал видно тут, окремо від журналу.</p>}
       {test?.is_personal_retake && !practice && <p className="teaching-note" role="note">Повторна спроба №{test.retake_number}. Попередні відповіді залишаються в історії. Після перевірки викладач окремо опублікує цей результат, а в журналі залишиться найкращий опублікований бал.</p>}
@@ -638,10 +639,10 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
         {allowExternalLinks && <p className="teaching-note">Викладач дозволив зовнішні посилання. Вони відкриваються в новій вкладці, а таймер продовжує відлік.{test.restrict_tab_switch && ' Контроль виходів застосовується і до цих переходів.'}</p>}
         {test.discourage_capture && <p className="teaching-note">Під час тесту на запитаннях буде позначка вашої спроби.</p>}
         {!practice && !qa && <p className="teaching-note">Спроба закріплюється за цим браузером і сеансом входу. При обриві зв’язку відповіді залишаються на пристрої. Таймер продовжується. Відповіді, що надійдуть після завершення часу, не зараховуються автоматично.</p>}
-        {test.testing_mode === 'exam' && !practice && <p className="teaching-note">Екзаменаційний режим. Для початку й продовження потрібен Safe Exam Browser для Windows з конфігурацією викладача.</p>}
+        {localTeachingProctoring() && test.testing_mode === 'exam' && !practice && <p className="teaching-note">Екзаменаційний режим. Для початку й продовження потрібен Safe Exam Browser для Windows з конфігурацією викладача.</p>}
         {needsCode && <TeachingField label="Код від викладача"><input className={teachingInput} type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} value={accessCode} onChange={event => setAccessCode(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, ''))} /></TeachingField>}
         <label className="teaching-check"><input type="checkbox" checked={rulesAccepted} onChange={event => setRulesAccepted(event.target.checked)} />Я прочитав правила та готовий розпочати</label>
-        <TeachingButton primary busy={actionBusy} disabled={(!practice && test.integrity?.level === 'maximum' && !integrityReady) || !rulesAccepted || (needsCode && accessCode.length !== 8) || now < new Date(test.opens_at).getTime() || now >= new Date(test.closes_at).getTime() || test.status !== 'published'} onClick={() => { if (actionLock.current) return; enterFullscreen(); void action('start') }}><Play size={16} />{practice ? 'Почати пробне проходження' : 'Почати тест'}</TeachingButton>
+        <TeachingButton primary busy={actionBusy} disabled={(localTeachingProctoring() && !practice && test.integrity?.level === 'maximum' && !integrityReady) || !rulesAccepted || (needsCode && accessCode.length !== 8) || now < new Date(test.opens_at).getTime() || now >= new Date(test.closes_at).getTime() || test.status !== 'published'} onClick={() => { if (actionLock.current) return; enterFullscreen(); void action('start') }}><Play size={16} />{practice ? 'Почати пробне проходження' : 'Почати тест'}</TeachingButton>
       </> : test && attempt && terminal ? <section className="teaching-test-submitted" aria-label={practice ? 'Результат пробного проходження' : 'Підтвердження здачі роботи'} role="status">
         {!practice && attempt.integrity_summary && <TeachingIntegrityReport testId={attempt.test_id} attemptId={attempt.id} userId={attempt.user_id} repository={repository}/>}
         <span className="teaching-test-receipt-icon"><CheckCircle2 size={38} /></span>

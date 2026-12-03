@@ -72,12 +72,12 @@ function harness() {
   function mount(name, props) {
     const run = runtime()
     const singleTab = evaluate(read('src/components/teaching/TeachingTestSingleTab.tsx'), {
-      react: run.hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
+      '../../lib/teachingProctoringAvailability': { localTeachingProctoring: () => true }, react: run.hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
       '../../lib/teachingTestTabLease': { acquireTeachingTestTab },
       './TeachingUI': { TeachingModal: 'TeachingModal', TeachingButton: 'TeachingButton' },
     })
     const module = evaluate(read('src/components/teaching/TeachingTestRunner.tsx') + '\nexport { TeachingTestResolver, TeachingTestSession };', {
-      react: run.hooks, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, 'lucide-react': new Proxy({}, { get: (_target, key) => String(key) }),
+      '../../lib/teachingProctoringAvailability': { localTeachingProctoring: () => true }, react: run.hooks, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, 'lucide-react': new Proxy({}, { get: (_target, key) => String(key) }),
       '../../lib/studentTestArchive': studentTestArchive, '../../lib/teaching': { teachingDate: value => value || '' }, '../../lib/teachingTests': { teachingTestError: error => error?.message || String(error), formatTeachingTestWatermark: attempt => `${attempt.watermark_surname || 'Xelay'} · Спроба №${attempt.attempt_number ?? 1}` },
       '../../lib/teachingTestPractice': practice, './TeachingUI': { TeachingModal: 'TeachingModal', TeachingButton: 'TeachingButton', TeachingEmpty: 'TeachingEmpty', TeachingField: 'TeachingField', teachingInput: 'input' },
       '../../lib/teachingTestAnswerOutbox': answerOutbox,

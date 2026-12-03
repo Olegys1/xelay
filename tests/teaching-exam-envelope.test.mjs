@@ -74,11 +74,12 @@ test('test and image transports attach the persistent device without changing au
 
 test('exam handler verifies bearer identity before dispatch and never exposes provider errors',async()=>{
   const user=randomUUID(), session=randomUUID(), calls=[]
-  let rejected=false, wrongUser=false, providerError=null
+  let rejected=false, wrongUser=false, providerError=null, localPreview=true
   const module={exports:{}}
   const code=ts.transpileModule(readFileSync(new URL('../api/teaching-exam.ts',import.meta.url),'utf8'),
     {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
   runInNewContext(code,{module,exports:module.exports,Buffer,require(name){
+    if(name==='../server/teachingProctoringAvailability.js') return {localTeachingProctoring:()=>localPreview}
     if(name==='../server/teachingExam.js') return {validateExamEnvelope}
     if(name==='../server/billing.js') return {
       billingConfiguration:()=>({origin}),
@@ -121,5 +122,8 @@ test('exam handler verifies bearer identity before dispatch and never exposes pr
   assert.equal(failed.body.error,'TEST_EXAM_UNAVAILABLE')
   const count=calls.length
   assert.equal((await run({method:'GET'})).statusCode,405)
+  assert.equal(calls.length,count)
+  localPreview=false
+  assert.equal((await run()).statusCode,503)
   assert.equal(calls.length,count)
 })
