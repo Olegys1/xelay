@@ -39,24 +39,32 @@ function TutorCatalogueCard({ campaignId, targets, visitorId, children }: { camp
 }
 function BookingCard({ booking: b, mode, busy, run, serverMode = false, onCheckout }: { booking: TutorBooking; mode: 'student' | 'tutor' | 'admin'; busy: boolean; run: (command: TutorCommand, demo?: boolean) => Promise<void>; serverMode?: boolean; onCheckout?: (bookingId:string) => void }) {
  const [note, setNote] = useState(''), [rating, setRating] = useState(5), [showNote, setShowNote] = useState<'cancel' | 'dispute' | 'review' | null>(null)
+ const urgent = b.commissionPolicy === 'urgent-confirmation-v1'
+ const [now, setNow] = useState(Date.now)
+ useEffect(() => { const refresh = () => setNow(Date.now()); const timer = setTimeout(refresh, Math.max(0, Math.min(2147483647, Date.parse(b.startsAt) - Date.now() + 50))); window.addEventListener('focus', refresh); return () => { clearTimeout(timer); window.removeEventListener('focus', refresh) } }, [b.startsAt])
  const paid = !!b.paymentReference
  const action = async (command: TutorCommand, demo = false) => { try { await run(command, demo) } catch { /* parent displays the error */ } }
  return <article className="tw-booking">
   <div className="tw-booking-top"><span className={`tw-status tw-status-${b.status}`}>{LABELS[b.status]}</span><span>{tutorTime(b.startsAt)}</span></div>
   <h3>{b.offerTitle || b.subject}</h3><p>{mode === 'tutor' ? 'Заявка студента' : b.tutorName} <span aria-hidden="true">·</span> {Math.round((Date.parse(b.endsAt) - Date.parse(b.startsAt)) / 60000)} хв</p><p className="tw-booking-topic">{b.topic}</p>
   <div className="tw-booking-price"><strong>{tutorMoney(b.price)}</strong>{mode === 'tutor' && <span>Після комісії {b.commissionBps / 100}%: {tutorMoney(tutorSettlement(b).tutor)}</span>}</div>
-  {b.status === 'confirmed' && <p className="tw-small">Оплатіть заняття безпосередньо репетитору за домовленістю в повідомленнях. Xelay не приймає ці кошти. Після уроку підтвердьте його проведення.</p>}
+  {b.status === 'confirmed' && <p className="tw-small">{mode === 'student' ? 'Оплатіть заняття безпосередньо репетитору за домовленістю в повідомленнях.' : 'Студент оплачує заняття вам напряму за домовленістю в повідомленнях.'} Xelay не приймає оплату уроку. Після заняття обидві сторони підтверджують проведення.</p>}
   {b.holdUntil && ['requested', 'awaiting_payment'].includes(b.status) && <p className="tw-small">{b.status === 'requested' ? 'Очікуємо відповідь' : 'Оплатити потрібно'} до {new Date(b.holdUntil).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' })} за Києвом.</p>}
+  {urgent && b.status === 'requested' && <p className="tw-small">{mode === 'tutor' ? 'Студент обрав вас. Підтвердьте заняття: після цього нарахується комісія 15%.' : 'Очікуємо остаточне підтвердження репетитора. До цього оплачувати заняття не потрібно.'}</p>}
+  {urgent && mode === 'tutor' && <div className="tw-fee-summary"><span>Комісія Xelay · 15%</span><strong>{tutorMoney(tutorSettlement(b).commission)}</strong><span>{b.commissionState === 'due' ? 'До оплати' : b.commissionState === 'void' ? 'Скасовано' : b.commissionState === 'review' || b.commissionState === 'credit_due' ? 'На розгляді' : b.commissionState === 'paid' ? 'Оплачено' : 'Ще не нараховано'}</span></div>}
+  {urgent && <p className="tw-small">Термінове заняття. {mode === "tutor" && <>Комісія Xelay: {tutorMoney(tutorSettlement(b).commission)}. </>}{b.status === "cancelled" ? "Заняття скасовано. Неоплачену комісію анульовано; вже оплачену розгляне адміністрація." : b.status === "disputed" ? "Комісія на розгляді. До рішення її не потрібно оплачувати." : "Скасувати можна до початку. Після початку питання скасування та комісії вирішує адміністрація."}</p>}
+  {mode === "admin" && (b.recentPairCancellations || 0) >= 3 && <p className="tw-note">Потребує уваги: {b.recentPairCancellations} скасування між цим студентом і репетитором за 30 днів. Перевірте історію домовленостей; це не доказ порушення.</p>}
+  {mode === "admin" && !!b.commissionHistory?.length && <details className="tw-small"><summary>Історія комісії та звернень</summary>{b.commissionHistory.map((h, i) => <p key={i}>{tutorTime(h.at)} · {h.action === "urgent.commission.accrued" ? "Комісію нараховано" : h.action === "booking.cancel" ? "Скасування" : h.action === "booking.dispute" ? "Звернення" : "Рішення адміністратора"}{h.note ? `: ${h.note}` : ""}</p>)}</details>}
   {b.note && <p className="tw-note">{b.note}</p>}
   {!serverMode && b.status === 'cancelled' && paid && <p className="tw-small">Демонстраційне скасування. Реального повернення коштів не було.</p>}
   {serverMode && mode === 'student' && b.status === 'awaiting_payment' && (onCheckout ? <button className="tw-primary" disabled={busy} onClick={() => onCheckout(b.id)}>Перейти до оплати {tutorMoney(b.price)}</button> : <p className="tw-small">Оплата ще не підключена. Запис очікує підтвердження платіжного сервісу.</p>)}
   <div className="tw-actions">
-   {mode === 'tutor' && b.status === 'requested' && <button disabled={busy} className="tw-primary" onClick={() => void action({ type: 'booking.confirm', id: b.id })}>Підтвердити час <Check size={16} /></button>}
+   {mode === 'tutor' && b.status === 'requested' && <button disabled={busy} className="tw-primary" onClick={() => void action({ type: 'booking.confirm', id: b.id })}>{urgent ? 'Підтвердити заняття та комісію' : 'Підтвердити час'} <Check size={16} /></button>}
    {!serverMode && mode === 'student' && b.status === 'awaiting_payment' && <button disabled={busy} className="tw-primary" onClick={() => void action({ type: 'booking.demo-pay', id: b.id, reference: `demo-${b.id}` }, true)}>Імітувати оплату {tutorMoney(b.price)}</button>}
    {mode === 'tutor' && ['confirmed', 'paid'].includes(b.status) && <button disabled={busy || Date.parse(b.endsAt) > Date.now()} className="tw-primary" onClick={() => void action({ type: 'booking.complete', id: b.id })}>Заняття проведено</button>}
    {mode === 'student' && b.status === 'completion_requested' && <button disabled={busy} className="tw-primary" onClick={() => void action({ type: 'booking.accept', id: b.id })}>Підтвердити проведення</button>}
-   {mode !== 'admin' && ['requested', 'awaiting_payment', 'confirmed', 'paid'].includes(b.status) && <button disabled={busy} onClick={() => setShowNote('cancel')}>Скасувати</button>}
-   {mode !== 'admin' && ['confirmed', 'paid', 'completion_requested'].includes(b.status) && <button disabled={busy} onClick={() => setShowNote('dispute')}>Повідомити про проблему</button>}
+   {mode !== 'admin' && (!urgent || Date.parse(b.startsAt) > now) && ['requested', 'awaiting_payment', 'confirmed', 'paid'].includes(b.status) && <button disabled={busy} onClick={() => setShowNote('cancel')}>Скасувати</button>}
+   {mode !== 'admin' && ['confirmed', 'paid', 'completion_requested', ...(urgent ? ['completed'] : [])].includes(b.status) && <button disabled={busy} onClick={() => setShowNote('dispute')}>Повідомити про проблему</button>}
    {mode === 'student' && b.status === 'completed' && !b.review && <button disabled={busy} onClick={() => setShowNote('review')}>Залишити відгук <Star size={15} /></button>}
   </div>
   {!serverMode && mode === 'student' && b.status === 'awaiting_payment' && <p className="tw-small">Локальна демонстрація. Гроші не списуються, WayForPay не викликається.</p>}

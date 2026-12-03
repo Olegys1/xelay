@@ -5,12 +5,12 @@ export type TutorPriority = 'urgent' | 'planned' | 'any'
 export interface TutorOffer { id: string; tutorId: string; title: string; subject: string; description: string; price: number; minutes: number; status: 'draft' | 'published' | 'paused'; revision: number; createdAt: string; updatedAt: string }
 export interface TutorMessage { id: string; bookingId: string; authorId: string; authorRole: 'student' | 'tutor'; body: string; createdAt: string }
 export interface TutorUrgentRequest { id: string; studentId: string; subject: string; topic: string; budget: number; startsAt: string; minutes: number; status: 'open' | 'matched' | 'cancelled' | 'expired'; bookingId: string | null; createdAt: string }
-export interface TutorUrgentReply { id: string; requestId: string; tutorId: string; offerId: string; price: number; message: string; status: 'pending' | 'accepted' | 'declined' | 'withdrawn'; createdAt: string }
+export interface TutorUrgentReply { commissionPolicy?: string; id: string; requestId: string; tutorId: string; offerId: string; price: number; message: string; status: 'pending' | 'accepted' | 'declined' | 'withdrawn'; createdAt: string }
 export type BookingStatus = 'requested' | 'awaiting_payment' | 'confirmed' | 'paid' | 'completion_requested' | 'completed' | 'cancelled' | 'disputed' | 'expired'
 export interface TutorActor { name?: string; id: string; role: 'student' | 'tutor' | 'admin' | 'demo-payment' }
 export interface TutorProfile { id: string; ownerId: string; name: string; subject: string; topics: string; about: string; languages: string; price: number; minutes: number; review: TutorReview; reviewNote: string; revision: number; priority?: TutorPriority }
 export interface TutorSlot { id: string; tutorId: string; startsAt: string; endsAt: string; offerId?: string; urgentRequestId?: string; reserved?: boolean }
-export interface TutorBooking { studentName?: string; id: string; tutorId: string; studentId: string; slotId: string; topic: string; startsAt: string; endsAt: string; status: BookingStatus; price: number; commissionBps: number; tutorName: string; subject: string; holdUntil: string | null; paymentReference: string | null; createdAt: string; review: { rating: number; text: string } | null; note: string; offerId?: string; offerTitle?: string }
+export interface TutorBooking { commissionHistory?: { action: string; at: string; note?: string | null }[]; commissionBeforeReview?: string | null; commissionPolicy?: string | null; commissionState?: string | null; recentPairCancellations?: number; studentName?: string; id: string; tutorId: string; studentId: string; slotId: string; topic: string; startsAt: string; endsAt: string; status: BookingStatus; price: number; commissionBps: number; tutorName: string; subject: string; holdUntil: string | null; paymentReference: string | null; createdAt: string; review: { rating: number; text: string } | null; note: string; offerId?: string; offerTitle?: string }
 export interface TutoringState { version: 1; profiles: TutorProfile[]; slots: TutorSlot[]; bookings: TutorBooking[]; audit: { id: string; actorId: string; action: string; entityId: string; at: string }[]; offers?: TutorOffer[]; messages?: TutorMessage[]; urgentRequests?: TutorUrgentRequest[]; urgentReplies?: TutorUrgentReply[] }
 export type TutorCommand =
  | { type: 'profile.save'; profile: TutorProfile; expectedRevision: number }
@@ -34,7 +34,7 @@ export type TutorCommand =
  | { type: 'booking.message'; id: string; body: string; clientRequestId?: string }
  | { type: 'urgent.create'; subject: string; topic: string; budget: number; startsAt: string; minutes: number }
  | { type: 'urgent.cancel'; id: string }
- | { type: 'urgent.reply'; requestId: string; offerId: string; price: number; message: string }
+ | { type: 'urgent.reply'; commissionPolicy?: 'urgent-confirmation-v1'; requestId: string; offerId: string; price: number; message: string }
  | { type: 'urgent.withdraw'; id: string }
  | { type: 'urgent.accept'; id: string }
 
@@ -234,7 +234,7 @@ export function applyTutorCommand(input: TutoringState, actor: TutorActor, comma
   ensure(Number.isInteger(command.price) && command.price >= 50 && command.price <= request.budget, 'Ціна має бути в межах бюджету студента.')
   ensure(command.message.trim().length >= 5 && command.message.length <= 1000, 'Напишіть, як ви допоможете, до 1000 символів.')
   ensure(!state.urgentReplies.some(r => r.requestId === request.id && r.tutorId === p.id && r.status === 'pending'), 'Ви вже запропонували заняття. Спочатку відкличте попередню пропозицію.')
-  entityId = id(); state.urgentReplies.push({ id: entityId, requestId: request.id, tutorId: p.id, offerId: o.id, price: command.price, message: command.message.trim(), status: 'pending', createdAt: at }); break
+  entityId = id(); state.urgentReplies.push({ commissionPolicy: options.directPayments ? 'urgent-confirmation-v1' : command.commissionPolicy, id: entityId, requestId: request.id, tutorId: p.id, offerId: o.id, price: command.price, message: command.message.trim(), status: 'pending', createdAt: at }); break
  }
  case 'urgent.withdraw': {
   const reply = state.urgentReplies.find(r => r.id === command.id); ensure(reply, 'Пропозицію не знайдено.'); own(profile(reply.tutorId))
@@ -249,13 +249,13 @@ export function applyTutorCommand(input: TutoringState, actor: TutorActor, comma
   ensure(!state.bookings.some(b => b.studentId === actor.id && RESERVED.includes(b.status) && overlaps(b, interval)), 'У вас уже є запис на цей час.')
   let slot = state.slots.find(s => !s.urgentRequestId && s.tutorId === entry.profile.id && s.startsAt === interval.startsAt && s.endsAt === interval.endsAt && (s.offerId || `offer-${entry.profile.id}`) === entry.offer.id)
   if (!slot) { slot = { id: id(), tutorId: entry.profile.id, offerId: entry.offer.id, urgentRequestId: request.id, ...interval }; state.slots.push(slot) }
-  entityId = id(); state.bookings.push({ id: entityId, tutorId: entry.profile.id, studentId: actor.id, studentName: actor.name, slotId: slot.id, topic: request.topic, ...interval, status: options.directPayments ? 'confirmed' : 'awaiting_payment', price: reply.price, commissionBps: 1500, tutorName: entry.profile.name, subject: request.subject, offerId: entry.offer.id, offerTitle: entry.offer.title, holdUntil: options.directPayments ? null : new Date(Math.min(now + HOLD_MS, Date.parse(request.startsAt))).toISOString(), paymentReference: null, createdAt: at, review: null, note: '' })
+  entityId = id(); state.bookings.push({ id: entityId, tutorId: entry.profile.id, studentId: actor.id, studentName: actor.name, slotId: slot.id, topic: request.topic, ...interval, commissionPolicy: reply.commissionPolicy, commissionState: null, status: reply.commissionPolicy ? 'requested' : options.directPayments ? 'confirmed' : 'awaiting_payment', price: reply.price, commissionBps: 1500, tutorName: entry.profile.name, subject: request.subject, offerId: entry.offer.id, offerTitle: entry.offer.title, holdUntil: options.directPayments && !reply.commissionPolicy ? null : new Date(Math.min(now + HOLD_MS, Date.parse(request.startsAt))).toISOString(), paymentReference: null, createdAt: at, review: null, note: '' })
   request.status = 'matched'; request.bookingId = entityId
   state.urgentReplies.filter(r => r.requestId === request.id && r.status === 'pending').forEach(r => { r.status = r.id === reply.id ? 'accepted' : 'declined' }); break
  }
  case 'booking.confirm': {
   const b = booking(command.id); own(profile(b.tutorId)); ensure(b.status === 'requested', 'Запит уже оброблено або час очікування минув.')
-  b.status = options.directPayments ? 'confirmed' : 'awaiting_payment'; b.holdUntil = options.directPayments ? null : new Date(Math.min(now + HOLD_MS, Date.parse(b.startsAt))).toISOString(); break
+  b.status = options.directPayments || b.commissionPolicy ? 'confirmed' : 'awaiting_payment'; b.holdUntil = options.directPayments || b.commissionPolicy ? null : new Date(Math.min(now + HOLD_MS, Date.parse(b.startsAt))).toISOString(); if (b.commissionPolicy) b.commissionState = 'due'; break
  }
  case 'booking.demo-pay': {
   ensure(actor.role === 'demo-payment' && options.allowDemoPayments === true, 'Оплату підтверджує платіжний сервіс.')
@@ -278,17 +278,19 @@ export function applyTutorCommand(input: TutoringState, actor: TutorActor, comma
   const b = booking(command.id); participant(b)
   ensure(['requested', 'awaiting_payment', 'confirmed', 'paid'].includes(b.status), 'Цей запис уже не можна скасувати.')
   ensure(command.note.trim().length >= 5, 'Коротко поясніть причину скасування.')
-  b.status = ['confirmed', 'paid'].includes(b.status) ? 'disputed' : 'cancelled'; b.note = trimmed(command.note, 1000); b.holdUntil = null; break
+  if (b.commissionPolicy === 'urgent-confirmation-v1') { ensure(Date.parse(b.startsAt) > now, 'Заняття вже почалося. Зверніться до адміністрації.'); b.status = 'cancelled'; b.commissionState = b.commissionState === 'paid' ? 'credit_due' : 'void' }
+  else b.status = ['confirmed', 'paid'].includes(b.status) ? 'disputed' : 'cancelled'; b.note = trimmed(command.note, 1000); b.holdUntil = null; break
  }
  case 'booking.dispute': {
   const b = booking(command.id); participant(b)
-  ensure(['confirmed', 'paid', 'completion_requested'].includes(b.status), 'Звернення доступне для підтвердженого заняття.')
-  ensure(command.note.trim().length >= 5, 'Опишіть проблему.'); b.status = 'disputed'; b.note = trimmed(command.note, 1000); break
+  ensure(['confirmed', 'paid', 'completion_requested', ...(b.commissionPolicy === 'urgent-confirmation-v1' ? ['completed'] : [])].includes(b.status), 'Звернення доступне для підтвердженого заняття.')
+  ensure(command.note.trim().length >= 5, 'Опишіть проблему.'); b.status = 'disputed'; if (b.commissionPolicy === 'urgent-confirmation-v1') { b.commissionBeforeReview = b.commissionState; b.commissionState = 'review' } b.note = trimmed(command.note, 1000); break
  }
  case 'booking.resolve': {
   ensure(actor.role === 'admin', 'Потрібен доступ адміністратора.'); const b = booking(command.id)
   ensure(b.status === 'disputed', 'Цей запис не потребує розгляду.'); ensure(command.note.trim().length >= 5, 'Вкажіть рішення та підставу.')
   ensure(command.outcome === 'cancelled' || Date.parse(b.endsAt) <= now, 'Заняття ще не закінчилося.')
+  if (b.commissionPolicy === 'urgent-confirmation-v1') b.commissionState = command.outcome === 'cancelled' ? (b.commissionBeforeReview === 'paid' ? 'credit_due' : 'void') : b.commissionBeforeReview || 'due';
   b.status = command.outcome; b.note = trimmed(command.note, 1000); break
  }
  case 'booking.review': {
