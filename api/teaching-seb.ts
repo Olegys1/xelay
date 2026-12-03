@@ -1,3 +1,4 @@
+import { localTeachingProctoring } from '../server/teachingProctoringAvailability.js'
 import { authenticateRequest, billingConfiguration, serverSupabase } from '../server/billing.js'
 import { createSebHandler } from '../server/teachingSebHandler.js'
 import { evidenceStorage } from '../server/teachingIntegrityEvidence.js'
@@ -6,6 +7,9 @@ import { mediaMaintenanceClient } from '../server/mediaMaintenance.js'
 export const config = { maxDuration: 30 }
 export default async function handler(req: any, res: any) {
   const origin = billingConfiguration().origin
+  // Existing evidence remains readable through the original staff + 2FA check.
+  const viewingEvidence = req.method === 'POST' && req.body?.action === 'integrity_snapshot_view'
+  if (!localTeachingProctoring(origin) && !viewingEvidence) return res.status(503).json({ error: 'TEST_EXAM_UNAVAILABLE' })
   if (!origin) return res.status(503).json({ error: 'TEST_EXAM_UNAVAILABLE' })
   return createSebHandler({ origin,
     evidence: { storage: evidenceStorage(mediaMaintenanceClient()), service: async (action, data) => {
