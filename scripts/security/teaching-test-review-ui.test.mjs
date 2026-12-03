@@ -255,3 +255,22 @@ test('teacher review identifies the exact persisted variant in list and selected
   assert.ok(text(f.tree).split('Варіант 3 · Набір Б').length >= 3);
   f.unmount();
 });
+
+test('retakes appear beside original results without entering bulk grading or export',async()=>{
+  const data=base();data.attempts[0].student_name='Перший студент';
+  const child={...data.attempts[0],id:'retake-two',test_id:'child-test',student_name:'Повторний студент',attempt_number:2,score:9};
+  data.attempt_history=[data.attempts[0],child,child];
+  const opened=[];const f=fixture(data,{onOpenRelatedTest:id=>opened.push(id)});await f.settle();
+  const rows=nodes(f.tree).filter(n=>n.type==='tr');
+  assert.equal(rows.filter(n=>text(n).includes('Повторний студент')).length,1);
+  assert.match(text(f.tree),/Спроба №\s*2/);
+  f.button('Відкрити спробу № 2').props.onClick();assert.deepEqual(opened,['child-test']);
+  assert.equal(f.calls.length,0);
+  assert.match(text(f.tree),/Здано за фільтрами:\s*1/);
+  f.unmount();
+});
+test('history-only results remain visible and group filter applies to retakes',async()=>{
+  const data=base();data.attempt_history=[{...data.attempts[0],id:'child',test_id:'child-test',group_id:'g1',student_name:'Повторний студент',attempt_number:2}];data.attempts=[];
+  const f=fixture(data,{onOpenRelatedTest:()=>{}});await f.settle();assert.match(text(f.tree),/Повторний студент/);f.unmount();
+  const hidden=fixture(data,{groupId:'g2'});await hidden.settle();assert.doesNotMatch(text(hidden.tree),/Повторний студент/);hidden.unmount();
+});

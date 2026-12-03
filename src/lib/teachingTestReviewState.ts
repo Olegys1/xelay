@@ -1,4 +1,14 @@
-import type { TeachingTest, TeachingTestAttempt } from './teachingTests'
+import type { TeachingTest, TeachingTestAttempt, TeachingTestAttemptHistory } from './teachingTests'
+
+/** History stays separate from grading, bonuses and bulk publication of this test. */
+export function teachingReviewRelatedAttempts(attempts: TeachingTestAttempt[], history: TeachingTestAttemptHistory[], testId: string) {
+  const seen = new Set(attempts.map(attempt => attempt.id))
+  return history.filter(attempt => {
+    if (attempt.test_id === testId || seen.has(attempt.id)) return false
+    seen.add(attempt.id)
+    return true
+  })
+}
 
 /** Advance only from a received server clock; local wall time is elapsed time. */
 export function teachingReviewServerNow(serverNow: string | undefined, receivedAt: number, localNow: number): number {
