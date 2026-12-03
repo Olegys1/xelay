@@ -1,0 +1,147 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { teacherModuleLoader } from './helpers/loadTeacherModule.mjs'
+import { opportunitiesPlusFixture } from './helpers/opportunitiesPlusFixture.mjs'
+
+test('local publisher pause is reversible, scoped, preserves history and cannot undo moderation', async t => {
+ const entries = new Map(), localStorage = { getItem: key => entries.get(key) || null, setItem: (key, value) => entries.set(key, value) }
+ const load = teacherModuleLoader({ localStorage, crypto: globalThis.crypto })
+ const { createLocalOpportunitiesRepository: repo } = load('src/lib/opportunities/localRepository.ts')
+ const { newOrganizationOffer } = load('src/lib/opportunities/organizations.ts')
+ const company = repo('company'), school = repo('school'), admin = repo('admin'), student = repo('student', false, false, true)
+ let state = await company.load(), organization = state.companies.find(c => c.ownerId === state.actor.id)
+ async function publish(owner, org, extra = {}) {
+   let offer = { ...newOrganizationOffer(org), kind: 'course', title: 'Навчання для перевірки паузи', summary: 'Навчання з практикою', description: 'Практичне навчання роботи з даними та звітами.', compensation: 'Безкоштовно', employment: '4 тижні', instructors: 'Тестовий викладач', syllabus: 'Excel, практика, звіт', schedule: 'Пн 18:15–19:45', ...extra }
+   offer = (await owner.execute({ type: 'opportunity.save', opportunity: offer })).opportunities.find(o => o.id === offer.id)
+   offer = (await owner.execute({ type: 'opportunity.submit', id: offer.id })).opportunities.find(o => o.id === offer.id)
+   await admin.execute({ type: 'opportunity.review', id: offer.id, expectedRevision: offer.revision, status: 'approved', note: '' })
+   return (await owner.load()).opportunities.find(o => o.id === offer.id)
+ }
+ let offer = await publish(company, organization)
+ await student.load()
+ const apply = { type: 'application.submit', opportunityId: offer.id, contact: 'student@example.test', message: 'Хочу навчатися', consent: true }
+ const application = (await student.execute(apply)).applications.find(a => a.opportunityId === offer.id)
+ const beforeMessage = (await company.execute({ type: 'application.message', id: application.id, body: 'Раді знайомству' })).applications.find(a => a.id === application.id)
+ const change = (owner, item, action) => owner.execute({ type: 'opportunity.availability', id: item.id, expectedRevision: item.revision, action })
+ await t.test('foreign user and stale revision cannot change publication', async () => {
+   await assert.rejects(change(school, offer, 'pause'), /права/)
+   await assert.rejects(change(student, offer, 'pause'), /права/)
+   const stale = offer
+   offer = (await change(company, offer, 'pause')).opportunities.find(o => o.id === offer.id)
+   assert.equal(offer.publisherPaused, true); assert.equal(offer.status, 'paused')
+   await assert.rejects(change(company, stale, 'resume'), /змінився/)
+ })
+ await t.test('pause blocks new applications, retains existing conversation, resumes unchanged', async () => {
+   await assert.rejects(student.execute(apply), /Прийом відгуків/)
+   const pausedStudent = await student.load()
+   assert.equal(pausedStudent.applications.find(a => a.id === application.id).messages.length, beforeMessage.messages.length)
+   assert.equal((await school.load()).opportunities.some(o => o.id === offer.id), false)
+   const replied = await student.execute({ type: 'application.message', id: application.id, body: 'Напишіть, коли поновите набір' })
+   assert.equal(replied.applications.find(a => a.id === application.id).messages.length, 2)
+   offer = (await change(company, offer, 'resume')).opportunities.find(o => o.id === offer.id)
+   assert.equal(offer.status, 'approved'); assert.equal(offer.publisherPaused, false)
+   assert.equal(offer.title, 'Навчання для перевірки паузи')
+ })
+ await t.test('company re-verification and an expired deadline block resume', async () => {
+   offer = (await change(company, offer, 'pause')).opportunities.find(o => o.id === offer.id)
+   organization = (await company.execute({ type: 'company.save', company: { ...organization, tagline: 'Оновлена назва напрямку', verificationNote: 'Тестове підтвердження повноважень представника'  } })).companies.find(c => c.id === organization.id)
+   await assert.rejects(change(company, offer, 'resume'), /схвалення профілю/)
+   organization = (await company.execute({ type: 'company.submit', id: organization.id })).companies.find(c => c.id === organization.id)
+   await admin.execute({ type: 'company.review', id: organization.id, expectedRevision: organization.revision, status: 'approved', note: '' })
+   organization = (await company.load()).companies.find(c => c.id === organization.id)
+   offer = (await change(company, offer, 'resume')).opportunities.find(o => o.id === offer.id)
+   let expired = await publish(company, organization, { deadline: '2020-01-01' })
+   expired = (await change(company, expired, 'pause')).opportunities.find(o => o.id === expired.id)
+   await assert.rejects(change(company, expired, 'resume'), /Строк прийому/)
+ })
+ await t.test('moderator pause and edited publisher pause cannot bypass a new review', async () => {
+   offer = (await change(company, offer, 'pause')).opportunities.find(o => o.id === offer.id)
+   await admin.execute({ type: 'opportunity.review', id: offer.id, expectedRevision: offer.revision, status: 'paused', note: 'Потрібна перевірка' })
+   offer = (await company.load()).opportunities.find(o => o.id === offer.id)
+   assert.equal(offer.publisherPaused, false)
+   await assert.rejects(change(company, offer, 'resume'), /без перевірки/)
+   await admin.execute({ type: 'opportunity.review', id: offer.id, expectedRevision: offer.revision, status: 'approved', note: '' })
+   offer = (await company.load()).opportunities.find(o => o.id === offer.id)
+   offer = (await change(company, offer, 'pause')).opportunities.find(o => o.id === offer.id)
+   offer = (await company.execute({ type: 'opportunity.save', opportunity: { ...offer, title: 'Змінені умови', publisherPaused: true, status: 'paused' } })).opportunities.find(o => o.id === offer.id)
+   assert.equal(offer.status, 'draft'); assert.equal(offer.publisherPaused, false)
+   await assert.rejects(change(company, offer, 'resume'), /без перевірки/)
+   await assert.rejects(change(company, offer, 'pause'), /лише опубліковану/)
+ })
+ await t.test('final close is distinct and school courses use the same safe lifecycle', async () => {
+   offer = (await company.execute({ type: 'opportunity.submit', id: offer.id })).opportunities.find(o => o.id === offer.id)
+   await admin.execute({ type: 'opportunity.review', id: offer.id, expectedRevision: offer.revision, status: 'approved', note: '' })
+   offer = (await company.load()).opportunities.find(o => o.id === offer.id)
+   offer = (await change(company, offer, 'close')).opportunities.find(o => o.id === offer.id)
+   assert.equal(offer.status, 'closed'); await assert.rejects(change(company, offer, 'resume'), /без перевірки/)
+   assert.equal((await company.load()).applications.find(a => a.id === application.id).messages.length, 2)
+   const schoolOrg = (await school.load()).companies.find(c => c.kind === 'school')
+   let schoolCourse = await publish(school, schoolOrg)
+   schoolCourse = (await change(school, schoolCourse, 'pause')).opportunities.find(o => o.id === schoolCourse.id)
+   schoolCourse = (await change(school, schoolCourse, 'resume')).opportunities.find(o => o.id === schoolCourse.id)
+   assert.equal(schoolCourse.status, 'approved')
+ })
+})
+
+test('PostgreSQL publisher pause keeps ACL, audit, history and moderator control', { timeout: 120000 }, async t => {
+ const fx = await opportunitiesPlusFixture(); t.after(() => fx.close())
+ const { db, command, run, ids } = fx
+ const acl = (await db.query("select proacl::text acl from pg_proc where oid='opportunities_private.legacy_command(jsonb)'::regprocedure")).rows[0].acl
+ for (const file of ['20261202153000_business_company_courses.sql', '20261202153500_business_listing_availability.sql']) await db.exec(await readFile(new URL('../supabase/migrations/' + file, import.meta.url), 'utf8'))
+ assert.equal((await db.query("select proacl::text acl from pg_proc where oid='opportunities_private.legacy_command(jsonb)'::regprocedure")).rows[0].acl, acl)
+ const load = async who => (await run(who, 'select public.xelay_opportunities_workspace() data'))[0].data
+ const change = (who, item, action) => command(who, { type: 'opportunity.availability', id: item.id, expectedRevision: item.revision, action })
+ let company = fx.organization('company')
+ company = (await command('company', { type: 'company.save', company })).companies.find(c => c.id === company.id)
+ company = (await command('company', { type: 'company.submit', id: company.id })).companies.find(c => c.id === company.id)
+ await command('admin', { type: 'company.review', id: company.id, expectedRevision: company.revision, status: 'approved', note: '' })
+ async function publish(extra = {}) {
+   let item = { ...fx.offer(company.id, 'course'), ...extra }
+   item = (await command('company', { type: 'opportunity.save', opportunity: item })).opportunities.find(o => o.id === item.id)
+   item = (await command('company', { type: 'opportunity.submit', id: item.id })).opportunities.find(o => o.id === item.id)
+   await command('admin', { type: 'opportunity.review', id: item.id, expectedRevision: item.revision, status: 'approved', note: '' })
+   return (await load('company')).opportunities.find(o => o.id === item.id)
+ }
+ let offer = await publish()
+ const apply = { type: 'application.submit', opportunityId: offer.id, contact: 'chosen@example.test', message: 'Навчальна заявка', consent: true }
+ const application = (await command('student', apply)).applications.find(a => a.opportunityId === offer.id)
+ await assert.rejects(change('stranger', offer, 'pause'), /FORBIDDEN/)
+ await assert.rejects(change('school', offer, 'pause'), /FORBIDDEN/)
+ const old = offer
+ offer = (await change('company', offer, 'pause')).opportunities.find(o => o.id === offer.id)
+ assert.equal(offer.status, 'paused'); assert.equal(offer.publisherPaused, true)
+ await assert.rejects(change('company', old, 'resume'), /STALE/)
+ await assert.rejects(command('student', apply), /NOT_FOUND|CLOSED/)
+ assert.equal((await load('stranger')).opportunities.some(o => o.id === offer.id), false)
+ assert.equal((await load('stranger')).applications.some(a => a.id === application.id), false)
+ const history = await command('student', { type: 'application.message', id: application.id, body: 'Запитання під час паузи' })
+ assert.equal(history.applications.find(a => a.id === application.id).messages.length, 1)
+ offer = (await change('company', offer, 'resume')).opportunities.find(o => o.id === offer.id)
+ assert.equal(offer.status, 'approved')
+ offer = (await change('company', offer, 'pause')).opportunities.find(o => o.id === offer.id)
+ await command('admin', { type: 'opportunity.review', id: offer.id, expectedRevision: offer.revision, status: 'paused', note: 'Перевірка модератора' })
+ offer = (await load('company')).opportunities.find(o => o.id === offer.id)
+ assert.equal(offer.publisherPaused, false)
+ await assert.rejects(change('company', offer, 'resume'), /LISTING_NOT_RESUMABLE/)
+ await command('admin', { type: 'opportunity.review', id: offer.id, expectedRevision: offer.revision, status: 'approved', note: '' })
+ offer = (await load('company')).opportunities.find(o => o.id === offer.id)
+ offer = (await change('company', offer, 'pause')).opportunities.find(o => o.id === offer.id)
+ offer = (await command('company', { type: 'opportunity.save', opportunity: { ...offer, publisherPaused: true, status: 'paused', title: 'Edited after approval' } })).opportunities.find(o => o.id === offer.id)
+ assert.equal(offer.status, 'draft'); assert.notEqual(offer.publisherPaused, true)
+ await assert.rejects(change('company', offer, 'resume'), /LISTING_NOT_RESUMABLE/)
+ await assert.rejects(change('company', offer, 'pause'), /AVAILABILITY_STATE/)
+ let expired = await publish({ deadline: '2020-01-01' })
+ expired = (await change('company', expired, 'pause')).opportunities.find(o => o.id === expired.id)
+ await assert.rejects(change('company', expired, 'resume'), /CLOSED/)
+ let current = await publish()
+ current = (await change('company', current, 'pause')).opportunities.find(o => o.id === current.id)
+ company = (await load('company')).companies.find(c => c.id === company.id)
+ await command('company', { type: 'company.save', company: { ...company, tagline: 'Changed organization' } })
+ await assert.rejects(change('company', current, 'resume'), /VERIFICATION_REQUIRED/)
+ current = (await change('company', current, 'close')).opportunities.find(o => o.id === current.id)
+ assert.equal(current.status, 'closed')
+ await assert.rejects(change('company', current, 'resume'), /LISTING_NOT_RESUMABLE/)
+ assert.equal((await load('company')).applications.find(a => a.id === application.id).messages.length, 1)
+ assert.ok((await db.query("select count(*)::int n from opportunities_audit where actor_id=$1 and action='opportunity.availability'", [ids.company])).rows[0].n >= 6)
+})

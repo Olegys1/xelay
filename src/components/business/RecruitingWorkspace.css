@@ -1,0 +1,27 @@
+.org-recruiting { max-width: 1160px; margin: 0 auto; color: inherit; }
+.org-recruiting header { margin-bottom: 24px; }
+.org-recruiting p { line-height: 1.6; }
+.org-audience-fields { padding: 20px; margin: 20px 0; border: 1px solid var(--org-line, var(--border-color, #d7d7db)); border-radius: 16px; }
+.org-audience-fields h3 { margin-top: 0; }
+.org-audience-checks { display: flex; flex-wrap: wrap; gap: 12px; }
+.org-audience-checks label { display: inline-flex; align-items: center; gap: 6px; }
+.org-audience-checks input { width: auto; }
+.org-candidate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.org-candidate-grid article { padding: 24px; border: 1px solid var(--org-line, var(--border-color, #d7d7db)); border-radius: 18px; overflow-wrap: anywhere; }
+.org-candidate-grid h2 { font-size: 22px; }
+.org-candidate-grid .org-button { margin-top: 18px; }
+.org-recruiting-chat { display: grid; grid-template-columns: minmax(220px, 30%) minmax(0, 1fr); border: 1px solid var(--org-line, var(--border-color, #d7d7db)); border-radius: 16px; overflow: hidden; }
+.org-recruiting-chat nav { border-right: 1px solid var(--org-line, var(--border-color, #d7d7db)); padding: 10px; }
+.org-recruiting-chat nav button { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.org-recruiting-chat nav button[aria-pressed="true"] { background: rgba(126, 111, 160, .16); }
+.org-recruiting-chat article { padding: 24px; min-width: 0; }
+.org-invite-opening { white-space: pre-wrap; padding: 16px; background: rgba(126, 111, 160, .1); border-radius: 12px; }
+.org-recruiting-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+.org-recruiting-chat ol { list-style: none; padding: 0; max-height: 480px; overflow: auto; }
+.org-recruiting-chat li { padding: 14px; border: 1px solid var(--org-line, var(--border-color, #d7d7db)); border-radius: 12px; margin: 12px 30px 12px 0; }
+.org-recruiting-chat li.is-own { margin: 12px 0 12px 30px; background: rgba(126, 111, 160, .08); }
+.org-recruiting-chat li p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.org-recruiting-chat time, .org-recruiting-chat small { font-size: 12px; display: block; }
+.org-recruiting-chat textarea { width: 100%; box-sizing: border-box; margin: 8px 0; border-radius: 8px; padding: 12px; background: var(--bg-card, transparent); color: inherit; border: 1px solid var(--border-color, #b9bac4); font: inherit; }
+.org-recruiting-chat form { margin: 20px 0; }
+@media (max-width: 680px) { .org-recruiting-chat { grid-template-columns: 1fr; } .org-recruiting-chat nav { border-right: 0; max-height: 180px; overflow: auto; border-bottom: 1px solid var(--org-line, var(--border-color, #d7d7db)); } .org-recruiting-chat article { padding: 16px; } }

@@ -7,6 +7,7 @@ import { CareerModal } from './shared'
 export type CareerView = 'opportunities' | 'companies' | 'saved' | 'resume' | 'applications' | 'schools' | 'events' | 'company' | 'admin' | 'candidates'
 export interface ProfileSeed { timetableNote?: string; weeklyLessons?: readonly WeeklyLesson[]; avatarUrl?: string; name: string; education: string; city: string; skills: string[] }
 interface WorkspaceContextValue {
+  repository: OpportunitiesRepository;
   uploadCover: (file: File, companyId: string) => Promise<OpportunityCoverFile>; coverUrl: (cover: OpportunityCoverFile) => Promise<string>;
   localPreview: boolean;
   data: WorkspaceSnapshot; busy: boolean; execute: (command: WorkspaceCommand) => Promise<boolean>;
@@ -15,6 +16,7 @@ interface WorkspaceContextValue {
   selectedOpportunityId: string | null; setSelectedOpportunityId: (id: string | null) => void;
   setConversation: (id: string | null) => void;
   setNavigationBlocked: (blocked: boolean) => void;
+  studentCatalogueFiltered: boolean; setStudentCatalogueFiltered: (filtered: boolean) => void;
 }
 const Context = createContext<WorkspaceContextValue | null>(null)
 export function useOpportunities() { const value = useContext(Context); if (!value) throw new Error('OpportunitiesProvider required'); return value }
@@ -22,6 +24,7 @@ export function OpportunitiesProvider({ repository, profileSeed = null, children
   const [data, setData] = useState<WorkspaceSnapshot | null>(null)
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('')
   const [view, setCurrentView] = useState<CareerView>('opportunities'); const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null)
+  const [studentCatalogueFiltered, setStudentCatalogueFiltered] = useState(false)
   const navigationBlocked = useRef(false)
   const [pendingView, setPendingView] = useState<CareerView | null>(null)
   const setNavigationBlocked = useCallback((blocked: boolean) => { navigationBlocked.current = blocked }, [])
@@ -83,5 +86,5 @@ export function OpportunitiesProvider({ repository, profileSeed = null, children
   }, [repository, toast])
   if (error) return <section className="op-empty" role="alert"><h2>Розділ поки недоступний</h2><p>{error}</p><button className="op-button" onClick={() => window.location.reload()}>Спробувати ще раз</button></section>
   if (!data) return <div className="op-skeleton" role="status" aria-label="Завантаження можливостей"><div /><div /><div /></div>
-  return <Context.Provider value={{ uploadCover: (file, companyId) => repository.uploadCover(file, companyId), coverUrl: cover => repository.coverUrl(cover), data, busy, execute, localPreview: repository.mode === 'local', upload: (file, kind) => repository.upload(file, kind), fileUrl: file => repository.fileUrl(file), toast, profileSeed, view, setView, setNavigationBlocked, selectedOpportunityId, setSelectedOpportunityId, setConversation }}>{children}{message && <div className="op-toast" role="status">{message}<button aria-label="Закрити повідомлення" onClick={() => setMessage('')}>×</button></div>}{pendingView && <CareerModal title="Зміни ще не збережено" description="Повернися до резюме й збережи чернетку, щоб не втратити введене." onClose={() => setPendingView(null)}><div className="op-modal-actions"><button className="op-button op-button-secondary" onClick={() => { navigationBlocked.current = false; setCurrentView(pendingView); setPendingView(null) }}>Вийти без збереження</button><button className="op-button" onClick={() => setPendingView(null)}>Повернутися до резюме</button></div></CareerModal>}</Context.Provider>
+  return <Context.Provider value={{ repository, uploadCover: (file, companyId) => repository.uploadCover(file, companyId), coverUrl: cover => repository.coverUrl(cover), data, busy, execute, localPreview: repository.mode === 'local', upload: (file, kind) => repository.upload(file, kind), fileUrl: file => repository.fileUrl(file), toast, profileSeed, view, setView, setNavigationBlocked, studentCatalogueFiltered, setStudentCatalogueFiltered, selectedOpportunityId, setSelectedOpportunityId, setConversation }}>{children}{message && <div className="op-toast" role="status">{message}<button aria-label="Закрити повідомлення" onClick={() => setMessage('')}>×</button></div>}{pendingView && <CareerModal title="Зміни ще не збережено" description="Повернися до резюме й збережи чернетку, щоб не втратити введене." onClose={() => setPendingView(null)}><div className="op-modal-actions"><button className="op-button op-button-secondary" onClick={() => { navigationBlocked.current = false; setCurrentView(pendingView); setPendingView(null) }}>Вийти без збереження</button><button className="op-button" onClick={() => setPendingView(null)}>Повернутися до резюме</button></div></CareerModal>}</Context.Provider>
 }

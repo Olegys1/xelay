@@ -1,3 +1,6 @@
+import { HighlightedListing, listingHighlight } from '../business/HighlightedListing'
+import {useServerPromotionCampaigns,usePromotionRecorder,ServerPromotionShelf} from '../business/ServerPromotions'
+import { CandidateInvitations } from '../business/CandidateInvitations'
 import { OpportunityCover } from './OpportunityCover'
 import { OpportunitiesPlus } from './OpportunitiesPlus'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,6 +18,12 @@ import { employerResume } from '../../lib/opportunities/resumeWorkflow'
 import { interestRank } from '../../lib/opportunities/studentDiscovery'
 import { CompareButton, DiscoveryCard, DiscoveryCategories, DiscoveryComparison, isWorkOffer } from './StudentDiscovery'
 import './StudentPanel.css'
+import { BusinessPromotionShelf, organizationPromotionTargets } from '../business/BusinessPromotions'
+import { campaignStatus, promotionLastBump, PROMOTION_CHANGED, readLocalPromotionStore, recordLocalPromotionEvent, type PromotionTarget } from '../../lib/business/promotions'
+
+import { businessRecommendation, rankBusinessOpportunities } from '../../lib/business/recommendations'
+import { recordServerListingEvent } from '../../lib/business/listingAnalyticsRepository'
+import { recordLocalListingEvent } from '../../lib/business/listingMetrics'
 
 const FORMAT_LABELS = { remote: 'Дистанційно', office: 'На місці', hybrid: 'Гібридно' }
 const KIND_KEYS: OpportunityKind[] = ['job', 'internship', 'course', 'event']
@@ -75,15 +84,29 @@ function ResumeSnapshot({ resume, showContact = true }: { resume: CareerResume; 
   </div>
 }
 
-function OpportunityCard({ item, company, campaignId, compared, onCompare, onOpen }: {
-  item: Opportunity; company?: Company; campaignId?: string; compared: boolean; onCompare: () => void; onOpen: () => void
+function OpportunityCard({ item, company, campaignId, localBumpId, promotionTargets = [], obscured = false, compared, onCompare, onOpen }: {
+  item: Opportunity; company?: Company; campaignId?: string; localBumpId?: string; promotionTargets?: PromotionTarget[]; obscured?: boolean; compared: boolean; onCompare: () => void; onOpen: () => void
 }) {
-  const { data, busy, execute, profileSeed, view } = useOpportunities()
+  const { data, busy, execute, profileSeed, view, localPreview, repository } = useOpportunities()
+  const recordPromotion=usePromotionRecorder()
   const ref = useRef<HTMLElement>(null)
   const recorded = useRef<string | null>(null)
   const saved = data.savedIds.includes(item.id)
   const isExpired = expired(item)
   const studentActions = data.actor.role === 'student'
+  const trackListing = (repository.recordListingEvent || (localPreview && location.pathname.includes('.business-preview.local'))) && item.status === 'approved' && company?.status === 'approved' && !isExpired
+  useEffect(() => {
+    if (obscured || !studentActions || (!localBumpId && !trackListing) || !ref.current || typeof IntersectionObserver === 'undefined') return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let visible = false
+    const update = () => {
+      if (timer) clearTimeout(timer)
+      if (visible && document.visibilityState === 'visible') timer = setTimeout(() => { if (localBumpId) recordPromotion(localStorage, localBumpId, data.actor.id, 'impression', promotionTargets); if (trackListing && repository.recordListingEvent) void recordServerListingEvent(repository, data.actor.id, item.id, 'impression'); else if (trackListing) recordLocalListingEvent({ targetId: item.id, ownerId: item.companyId, visitorId: data.actor.id, ownerIds: data.actor.companyIds, type: 'impression', eligible: true, visibleMs: 1000, visibleRatio: .5 }) }, 1000)
+    }
+    const observer = new IntersectionObserver(entries => { visible = Boolean(entries[0]?.intersectionRatio >= .5); update() }, { threshold: [.5] })
+    observer.observe(ref.current); document.addEventListener('visibilitychange', update)
+    return () => { observer.disconnect(); if (timer) clearTimeout(timer); document.removeEventListener('visibilitychange', update) }
+  }, [localBumpId, promotionTargets, studentActions, data.actor.id, data.actor.companyIds, trackListing, item.id, item.companyId, obscured, repository])
   useEffect(() => {
     if (!studentActions || !campaignId || !ref.current || recorded.current === campaignId || typeof IntersectionObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -101,7 +124,7 @@ function OpportunityCard({ item, company, campaignId, compared, onCompare, onOpe
   const toggleSaved = async () => {
     if (await execute({ type: 'saved.toggle', id: item.id }) && campaignId && !saved) await execute({ type: 'event.record', campaignId, event: 'save', placement: 'catalog' })
   }
-  if (studentActions) return <DiscoveryCard item={item} company={company} promoted={Boolean(campaignId)}
+  if (studentActions) return <DiscoveryCard item={item} company={company} promoted={Boolean(campaignId || localBumpId)} promotionLabel={localBumpId ? 'Реклама · піднято' : undefined}
     expired={isExpired} saved={saved} busy={busy} compared={compared} showDeadline={view === 'saved'} elementRef={ref}
     weeklyLessons={profileSeed?.weeklyLessons} onOpen={onOpen} onCompare={onCompare} onSave={() => void toggleSaved()} />
   return <article ref={ref} className={`op-student-card ${campaignId ? 'op-student-card-promoted' : ''} ${isExpired ? 'op-student-card-expired' : ''}`}>
@@ -114,11 +137,16 @@ function OpportunityCard({ item, company, campaignId, compared, onCompare, onOpe
   </article>
 }
 
-export function StudentPanel() {
+export function StudentPanel({ notificationTarget }: { notificationTarget?: { section: string; entityId?: string; token: number } } = {}) {
+  const recordPromotion=usePromotionRecorder()
   const context = useOpportunities()
-  const { data, busy, execute, toast, view, setView, selectedOpportunityId, setSelectedOpportunityId } = context
+  const { data, busy, execute, toast, view, setView, selectedOpportunityId, setSelectedOpportunityId, setStudentCatalogueFiltered } = context
   const approvedResume = data.resumeReview?.approvedResume ? employerResume(data.resumeReview.approvedResume, true) : null
   const student = data.actor.role === 'student'
+  const businessPreview = context.localPreview && location.pathname.includes('.business-preview.local')
+  const [promotionVersion, refreshPromotions] = useState(0)
+  useEffect(() => { if (!businessPreview) return; const update = () => refreshPromotions(v => v + 1); window.addEventListener(PROMOTION_CHANGED, update); window.addEventListener('storage', update); const timer = setInterval(update, 30000); return () => { window.removeEventListener(PROMOTION_CHANGED, update); window.removeEventListener('storage', update); clearInterval(timer) } }, [businessPreview])
+  const businessPromotions = useMemo(() => businessPreview ? readLocalPromotionStore(localStorage).campaigns : [], [businessPreview, promotionVersion])
   const compareKey = 'xelay:student-compare:v1:' + data.actor.id
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => {
     if (!student) return []
@@ -139,6 +167,11 @@ export function StudentPanel() {
   const [sort, setSort] = useState('recommended')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
+  const catalogueFiltered = kind !== 'all' || query.trim().length > 0 || [format, city, direction, experience, paid].some(value => value !== 'all') || showHidden
+  useEffect(() => {
+    setStudentCatalogueFiltered(student && view === 'opportunities' && catalogueFiltered)
+    return () => setStudentCatalogueFiltered(false)
+  }, [student, view, catalogueFiltered, setStudentCatalogueFiltered])
   const resultsStage = useRef<HTMLDivElement>(null)
   // Search stays immediate. Only deliberate changes to the catalogue controls animate.
   const filterSignature = JSON.stringify([kind, format, city, direction, experience, paid, sort, showHidden])
@@ -161,6 +194,15 @@ export function StudentPanel() {
   const [applyError, setApplyError] = useState('')
   const [reportReason, setReportReason] = useState('')
   const [applicationId, setApplicationId] = useState<string | null>(null)
+  const handledNotification = useRef<number | null>(null)
+  useEffect(() => {
+    if (!notificationTarget || handledNotification.current === notificationTarget.token) return
+    handledNotification.current = notificationTarget.token
+    if (data.actor.role === 'student' && ['applications','messages'].includes(notificationTarget.section)) {
+      const application = data.applications.find(a => a.id === notificationTarget.entityId && a.studentId === data.actor.id)
+      if (application) setApplicationId(application.id)
+    }
+  }, [notificationTarget, data.actor.id, data.actor.role, data.applications])
   const [applicationFilter, setApplicationFilter] = useState<ApplicationStatus | 'all'>('all')
   const [messageDraft, setMessageDraft] = useState('')
   const [withdrawConfirm, setWithdrawConfirm] = useState(false)
@@ -178,6 +220,7 @@ export function StudentPanel() {
   const activeItems = publicItems.filter(item => item.status === 'approved' && !expired(item) && (view !== 'events' || item.kind === 'event'))
   const promotions = useMemo(() => {
     const map = new Map<string, string>()
+    if (businessPreview) return map
     if (data.actor.premium || !data.settings.advertisingEnabled) return map
     for (const campaign of data.campaigns) {
       if (campaign.status !== 'approved' || !campaign.placements.includes('catalog')) continue
@@ -189,7 +232,7 @@ export function StudentPanel() {
       if (item?.status === 'approved' && !expired(item) && companyById.get(item.companyId)?.status === 'approved') map.set(item.id, campaign.id)
     }
     return map
-  }, [data.campaigns, data.orders, data.opportunities, data.companies, data.actor.premium, data.settings.advertisingEnabled])
+  }, [businessPreview, data.campaigns, data.orders, data.opportunities, data.companies, data.actor.premium, data.settings.advertisingEnabled])
   const hidden = (item: Opportunity) => data.hiddenIds.includes(item.id) || data.preferences.hiddenCompanyIds.includes(item.companyId)
   const comparison = publicItems.filter(item => isWorkOffer(item) && !hidden(item) && comparisonIds.includes(item.id))
   const ranks = new Map(student ? publicItems.map(item => [item.id, interestRank(item, approvedResume, data.preferences.directions)] as const) : [])
@@ -201,7 +244,12 @@ export function StudentPanel() {
   }
   const baseItems = (view === 'saved' ? publicItems.filter(item => data.savedIds.includes(item.id)) : activeItems).filter(item => (view === 'saved' && showHidden) || !hidden(item))
   const searchText = query.trim().toLocaleLowerCase('uk-UA')
-  const catalogueItems = baseItems.filter(item =>
+  const serverPromotions=useServerPromotionCampaigns(baseItems.map(i=>i.id),student&&!data.actor.premium&&data.settings.advertisingEnabled)
+  const localTargets = (businessPreview || serverPromotions!==null) ? organizationPromotionTargets(data.companies, baseItems) : []
+  const bumpCampaigns = (serverPromotions??businessPromotions).filter(c => view !== 'saved' && !data.actor.premium && data.settings.advertisingEnabled && c.ownerId !== data.actor.id && !data.actor.companyIds.includes(c.ownerId) && promotionLastBump(c, Date.now()) !== null && campaignStatus(c, localTargets.find(t => t.id === c.target.id), Date.now()) === 'active')
+  const activeBumps = new Map(bumpCampaigns.map(c => [c.target.id, promotionLastBump(c, Date.now())!]))
+  const recommendationContext = { resume: approvedResume, directions: data.preferences.directions, weeklyLessons: context.profileSeed?.weeklyLessons, now: Date.now() }
+  const filteredItems = baseItems.filter(item =>
     (!searchText || [item.title, item.summary, item.direction, item.city, companyById.get(item.companyId)?.name].join(' ').toLocaleLowerCase('uk-UA').includes(searchText)) &&
     (kind === 'all' || item.kind === kind) && (format === 'all' || item.format === format) &&
     (city === 'all' || item.city === city) && (direction === 'all' || item.direction === direction) &&
@@ -211,8 +259,13 @@ export function StudentPanel() {
     const promoted = Number(promotions.has(b.id)) - Number(promotions.has(a.id))
     return promoted || (ranks.get(b.id) || 0) - (ranks.get(a.id) || 0) || b.createdAt.localeCompare(a.createdAt)
   })
+  const catalogueItems = (businessPreview || context.repository.capabilities?.recruiting) && sort === 'recommended' ? rankBusinessOpportunities(filteredItems, recommendationContext, activeBumps).map(row => row.item) : filteredItems
   const filterCount = [kind, format, city, direction, experience, paid].filter(value => value !== 'all').length
   const selected = publicItems.find(item => item.id === selectedOpportunityId)
+  useEffect(() => {
+    if (student && selected && selected.status === 'approved' && !expired(selected) && context.repository.recordListingEvent)
+      void recordServerListingEvent(context.repository,data.actor.id,selected.id,'open')
+  },[student,selected?.id,selected?.status,data.actor.id,context.repository])
   const selectedCompany = selected ? companyById.get(selected.companyId) : undefined
   const openedCompany = visibleCompanies.find(company => company.id === companyId)
   const myApplications = data.applications.filter(application => application.studentId === data.actor.id)
@@ -229,6 +282,9 @@ export function StudentPanel() {
 
   const openOpportunity = (item: Opportunity) => {
     setCompanyId(null); setSelectedOpportunityId(item.id)
+    if (businessPreview && student) recordLocalListingEvent({ targetId: item.id, ownerId: item.companyId, visitorId: data.actor.id, ownerIds: data.actor.companyIds, type: 'open', eligible: item.status === 'approved' && companyById.get(item.companyId)?.status === 'approved' && !expired(item) })
+    const localBump = bumpCampaigns.find(c => c.target.id === item.id)
+    if (localBump && student) recordPromotion(localStorage, localBump.id, data.actor.id, 'click', localTargets)
     const campaignId = promotions.get(item.id)
     if (campaignId && data.actor.role === 'student') void execute({ type: 'event.record', campaignId, event: 'click', placement: 'catalog' })
   }
@@ -267,10 +323,13 @@ export function StudentPanel() {
   const workItems = editorial ? catalogueItems.filter(isWorkOffer) : []
   const featureItems = editorial ? catalogueItems.filter(item => !isWorkOffer(item)) : []
   const mixedFeed = editorial ? workItems.flatMap((item,i) => featureItems[i] ? [item,featureItems[i]] : [item]).concat(featureItems.slice(workItems.length)) : []
-  const renderCard = (item: Opportunity) => <OpportunityCard key={item.id} item={item} company={companyById.get(item.companyId)}
+  const renderCard = (item: Opportunity) => <HighlightedListing key={item.id} campaign={student && !data.actor.premium && data.settings.advertisingEnabled && !selectedOpportunityId && !companyId ? listingHighlight(serverPromotions??businessPromotions,localTargets,item.id) : undefined} targets={localTargets} visitorId={data.actor.id}><OpportunityCard item={item} company={companyById.get(item.companyId)}
     campaignId={!expired(item) ? promotions.get(item.id) : undefined} compared={comparisonIds.includes(item.id)}
-    onCompare={() => toggleComparison(item.id)} onOpen={() => openOpportunity(item)} />
+    localBumpId={bumpCampaigns.find(c => c.target.id === item.id)?.id} promotionTargets={localTargets} obscured={!!selectedOpportunityId || !!companyId}
+    onCompare={() => toggleComparison(item.id)} onOpen={() => openOpportunity(item)} /></HighlightedListing>
   const catalogue = <>
+    {serverPromotions!==null && overview && kind==='all' && !data.actor.premium && data.settings.advertisingEnabled && <ServerPromotionShelf showcase targetIds={catalogueItems.map(item=>item.id)} onOpen={id=>{const item=catalogueItems.find(item=>item.id===id);if(item)openOpportunity(item)}} />}
+    {(businessPreview || serverPromotions!==null) && student && !data.actor.premium && data.settings.advertisingEnabled && view !== 'saved' && (kind !== 'all' || view === 'events') && <BusinessPromotionShelf targets={organizationPromotionTargets(data.companies, catalogueItems).map(target=>({ ...target, recommendationWeight: Math.max(1, Math.min(3, 1 + Math.floor(businessRecommendation(catalogueItems.find(item=>item.id===target.id)!, recommendationContext).score / 20))) }))} visitorId={data.actor.id} category={view === 'events' ? 'event' : kind} onOpen={id => { const item = catalogueItems.find(o => o.id === id); if (item) openOpportunity(item) }} />}
     {overview && <><DiscoveryCategories selected={kind} items={activeItems.filter(item => !hidden(item))}
       onSelect={value => { setKind(kind === value ? 'all' : value); setExperience('all'); setFormat('all') }} />
       <div className="od-feed-track" data-kind={kind} aria-hidden="true">
@@ -286,6 +345,7 @@ export function StudentPanel() {
     {overview && ['all','job','internship'].includes(kind) && <div className="od-quickfilters"><label><Globe2 size={15}/><span>Формат роботи</span><select aria-label="Швидкий фільтр формату роботи" value={format} onChange={e => setFormat(e.target.value)}><option value="all">Усі</option>{Object.entries(FORMAT_LABELS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label><button type="button" aria-pressed={experience === '__beginner'} onClick={() => setExperience(experience === '__beginner' ? 'all' : '__beginner')}>{experience === '__beginner' ? <Check size={15}/> : <GraduationCap size={15}/>}Без досвіду</button></div>}
     {student && <div className="op-plus-entry"><button className="op-button op-button-secondary" type="button" onClick={() => setPlusOpen(true)}><Sparkles size={16} />Можливості+</button>{context.profileSeed?.timetableNote && <p className="op-student-muted">{context.profileSeed.timetableNote}</p>}</div>}
     {student && comparison.length > 0 && <div className="od-compare-bar"><span>{comparison.length === 1 ? 'Обери ще одну пропозицію для порівняння' : 'Обрано для порівняння: ' + comparison.length}</span><CompareButton count={comparison.length} onClick={() => setComparisonOpen(true)} /></div>}
+    {businessPreview && overview && <details className="xb-recommendation-note"><summary>Як формується добірка</summary><p>Враховуємо обрані інтереси, навички з резюме, формат, місто та відомий розклад пар. Нові пропозиції теж отримують місце. Реклама позначена окремо, дотримується твоїх фільтрів і не повертає приховані оголошення.</p></details>}
     <div className="op-student-result-row"><p><strong>{catalogueItems.length}</strong> {view === 'saved' ? 'у збереженому' : 'за цими фільтрами'}{filterCount > 0 && <button type="button" onClick={resetFilters}>Скинути</button>}</p><label>Порядок<select value={sort} onChange={event => setSort(event.target.value)}><option value="recommended">Рекомендовані</option><option value="deadline">За терміном подачі</option></select></label></div>
     {view === 'saved' && <label className="op-student-check op-student-hidden-switch"><input type="checkbox" checked={showHidden} onChange={event => setShowHidden(event.target.checked)} /><span>Показувати також приховані збережені пропозиції</span></label>}
     {catalogueItems.length ? (editorial && workItems.length > 0 && featureItems.length > 0 ? <div ref={resultsStage} className="od-spread">{mixedFeed.map(renderCard)}</div> : <div ref={resultsStage} className={student ? 'od-results' : 'op-student-card-grid'}>{catalogueItems.map(renderCard)}</div>) : <EmptyState title={view === 'saved' && !data.savedIds.length ? 'Збережених пропозицій ще немає' : 'Поки немає відповідних пропозицій'} description={view === 'saved' && !data.savedIds.length ? 'Натисни закладку біля пропозиції, щоб повернутися до неї пізніше.' : 'Зміни пошуковий запит або прибери фільтри.'} action={<button type="button" className="op-button op-button-secondary" onClick={() => { resetFilters(); if (view === 'saved') setView('opportunities') }}>{view === 'saved' ? 'Переглянути можливості' : 'Скинути фільтри'}<ArrowRight size={17} /></button>} />}
@@ -312,12 +372,12 @@ export function StudentPanel() {
     {(view === 'opportunities' || view === 'saved' || view === 'events') && catalogue}
     {(view === 'companies' || view === 'schools') && companyCatalogue}
 
-    {view === 'applications' && applicationInbox}
+    {view === 'applications' && <>{applicationInbox}{student && context.repository.capabilities?.recruiting && <CandidateInvitations selectedId={notificationTarget?.section === 'recruiting' ? notificationTarget.entityId : undefined} />}</>}
     {view === 'candidates' && (candidateAccess ? <><div className="op-student-page-title"><span className="op-eyebrow">Добровільні кар’єрні профілі</span><h2>Відкриті до пропозицій</h2><p>Тут лише ті студенти, які самі відкрили резюме роботодавцям. Контакти та PDF доступні після окремого відгуку.</p></div><label className="op-student-search"><Search size={19} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Напрям, навичка або місто" aria-label="Пошук кандидатів" /></label>{candidateItems.length ? <div className="op-student-card-grid">{candidateItems.map(resume => <article key={resume.id} className="op-student-card op-student-candidate"><div className="op-student-candidate-avatar">{resume.fullName.split(' ').filter(Boolean).map(part => part[0]).slice(0, 2).join('')}</div><span className="op-student-kind">Відкритий до пропозицій</span><h3>{resume.fullName}</h3><strong>{resume.headline}</strong><p>{resume.education}</p><div className="op-student-tags">{resume.skills.slice(0, 5).map(skill => <span key={skill}>{skill}</span>)}</div><button type="button" className="op-button op-button-secondary" onClick={() => setCandidate(resume)}>Переглянути резюме<ArrowRight size={17} /></button></article>)}</div> : <EmptyState title="Каталог кандидатів поступово наповнюється" description="Студент сам вирішує, чи відкривати кар’єрний профіль перевіреним компаніям." />}</> : <EmptyState title="Пошук кандидатів за підпискою" description="Каталог містить добровільно відкриті кар’єрні профілі. Потрібні перевірена компанія та активна оплачена підписка з доступом до кандидатів." action={<button className="op-button" type="button" onClick={() => setView('company')}>Кабінет компанії<ArrowRight size={17} /></button>} />)}
 
     {selectedOpportunityId && !selected && <CareerModal portal title="Можливість поки недоступна" onClose={() => setSelectedOpportunityId(null)}><EmptyState title="Це оголошення не опубліковане" description="Можливо, компанія редагує матеріал або він більше недоступний. Перегляньте актуальні пропозиції в каталозі." /></CareerModal>}
     {selected && <CareerModal portal title={detailMode === 'apply' ? 'Відгук на можливість' : detailMode === 'report' ? 'Повідомити про проблему' : selected.title} description={detailMode === 'apply' ? `${selectedCompany?.name || 'Компанія'} · ${selected.title}` : detailMode === 'report' ? 'Команда Xelay перевірить ваш сигнал.' : `${KIND_LABELS[selected.kind]} · ${selectedCompany?.name || 'Компанія'}`} onClose={() => setSelectedOpportunityId(null)} wide>
-      {detailMode === 'detail' && <div className="op-student-detail">{selected.cover && <OpportunityCover cover={selected.cover} title={selected.title} />}<button type="button" className="op-student-detail-company" onClick={() => { setCompanyId(selected.companyId); setSelectedOpportunityId(null) }}><CompanyMark company={selectedCompany} /><span><strong>{selectedCompany?.name}</strong><small><BadgeCheck size={14} />Організацію перевірено</small></span><ArrowRight size={18} /></button><div className="op-student-detail-facts"><span><MapPin size={17} />{selected.city || 'Місто не вказане'}</span><span><Globe2 size={17} />{FORMAT_LABELS[selected.format]}</span><span><Clock3 size={17} />{selected.employment || 'Зайнятість не вказана'}</span><span><GraduationCap size={17} />{selected.experience || 'Досвід не вказано'}</span></div><div className="op-student-detail-compensation"><strong>{selected.compensation || (selected.paid === 'no' ? 'Без оплати' : 'Оплату не вказано')}</strong>{selected.kind === 'internship' && <span>{selected.paid === 'yes' ? 'Оплачуване стажування' : selected.paid === 'no' ? 'Неоплачуване стажування' : 'Компанія не вказала, чи оплачується стажування'}</span>}</div><ReadSection title="Про можливість">{selected.description || selected.summary}</ReadSection><ReadSection title="Що знадобиться">{selected.requirements}</ReadSection><ReadSection title={(selected.kind === 'course') ? 'Результат навчання' : 'Що пропонує компанія'}>{selected.benefits}</ReadSection>{selected.kind === 'course' && <><ReadSection title="Програма навчання">{selected.syllabus}</ReadSection><ReadSection title="Викладачі">{selected.instructors}</ReadSection><ReadSection title="Розклад і записи">{selected.schedule}</ReadSection></>}{selected.startsAt && <ReadSection title="Початок">{dateLabel(selected.startsAt)}</ReadSection>}{selected.files.length > 0 && <ReadSection title="Матеріали"><div className="op-student-files">{selected.files.map(file => <CareerFileButton key={file.id} file={file} />)}</div></ReadSection>}
+      {detailMode === 'detail' && <div className="op-student-detail">{selected.cover && <OpportunityCover cover={selected.cover} title={selected.title} />}<button type="button" className="op-student-detail-company" onClick={() => { setCompanyId(selected.companyId); setSelectedOpportunityId(null) }}><CompanyMark company={selectedCompany} /><span><strong>{selectedCompany?.name}</strong><small><BadgeCheck size={14} />Організацію перевірено</small></span><ArrowRight size={18} /></button><div className="op-student-detail-facts"><span><MapPin size={17} />{selected.city || 'Місто не вказане'}</span><span><Globe2 size={17} />{FORMAT_LABELS[selected.format]}</span><span><Clock3 size={17} />{selected.employment || 'Зайнятість не вказана'}</span><span><GraduationCap size={17} />{selected.experience || 'Досвід не вказано'}</span></div><div className="op-student-detail-compensation"><strong>{selected.compensation || (selected.paid === 'no' ? 'Без оплати' : 'Оплату не вказано')}</strong>{selected.kind === 'internship' && <span>{selected.paid === 'yes' ? 'Оплачуване стажування' : selected.paid === 'no' ? 'Неоплачуване стажування' : 'Компанія не вказала, чи оплачується стажування'}</span>}</div>{businessPreview && student && <details className="xb-recommendation-note"><summary>Чому ця пропозиція у добірці</summary><ul>{businessRecommendation(selected, recommendationContext).reasons.map(reason=><li key={reason}>{reason}</li>)}</ul><p>Це пояснення добірки, а не оцінка твоїх шансів на прийняття.</p></details>}<ReadSection title="Про можливість">{selected.description || selected.summary}</ReadSection><ReadSection title="Що знадобиться">{selected.requirements}</ReadSection><ReadSection title={(selected.kind === 'course') ? 'Результат навчання' : 'Що пропонує компанія'}>{selected.benefits}</ReadSection>{selected.kind === 'course' && <><ReadSection title="Програма навчання">{selected.syllabus}</ReadSection><ReadSection title="Викладачі">{selected.instructors}</ReadSection><ReadSection title="Розклад і записи">{selected.schedule}</ReadSection></>}{selected.startsAt && <ReadSection title="Початок">{dateLabel(selected.startsAt)}</ReadSection>}{selected.files.length > 0 && <ReadSection title="Матеріали"><div className="op-student-files">{selected.files.map(file => <CareerFileButton key={file.id} file={file} />)}</div></ReadSection>}
         <div className="op-student-detail-actions"><div>{data.actor.role !== 'student' ? <p className="op-student-muted">Відгуки надсилають студенти зі свого акаунта.</p> : expired(selected) ? <p className="op-student-ended-note"><Clock3 size={18} />Термін подачі завершено. Нові відгуки недоступні.</p> : existingApplication ? <button type="button" className="op-button" onClick={() => { setSelectedOpportunityId(null); setView('applications'); setApplicationId(existingApplication.id) }}><CheckCheck size={18} />{existingApplication.status === 'withdrawn' ? 'Переглянути відкликаний відгук' : 'Відгук уже надіслано'}</button> : selected.applicationMode === 'external' ? safeLink(selected.externalUrl) ? <a className="op-button" href={safeLink(selected.externalUrl)} target="_blank" rel="noopener noreferrer">Подати заявку на сайті компанії<ExternalLink size={17} /></a> : <p className="op-form-error">Компанія поки не додала коректне посилання для відгуку.</p> : <button type="button" className="op-button" onClick={() => setDetailMode('apply')}>Відгукнутися безкоштовно<ArrowRight size={18} /></button>}<small>{selected.applicationMode === 'external' ? 'Заявка відкриється на сайті компанії. Її статус у Xelay не відображатиметься.' : selected.deadline ? `Відгук до ${dateLabel(selected.deadline)}` : 'Відгуки без кінцевої дати'}</small></div>{data.actor.role === 'student' && <button type="button" className="op-button op-button-secondary" disabled={busy} onClick={() => void execute({ type: 'saved.toggle', id: selected.id })}><Bookmark size={17} fill={data.savedIds.includes(selected.id) ? 'currentColor' : 'none'} />{data.savedIds.includes(selected.id) ? 'Збережено' : 'Зберегти'}</button>}</div>
         <div className="op-student-detail-secondary"><button type="button" onClick={() => void shareOpportunity(selected)}><Copy size={15} />Поділитися</button>{data.actor.role === 'student' && <><button type="button" disabled={busy} onClick={() => void hideOpportunity(selected)}>{data.hiddenIds.includes(selected.id) ? <Eye size={15} /> : <EyeOff size={15} />}{data.hiddenIds.includes(selected.id) ? 'Показувати знову' : 'Приховати'}</button><button type="button" onClick={() => setDetailMode('report')}><Flag size={15} />Поскаржитися</button></>}</div>
       </div>}
@@ -340,5 +400,5 @@ function ApplicationConversation({ application, draft, setDraft, withdrawConfirm
   const endRef = useRef<HTMLDivElement>(null)
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, [application.messages.length])
   const closed = application.status === 'withdrawn' || application.status === 'completed'
-  return <div className="op-student-conversation"><div className="op-student-application-status"><StatusPill status={application.status} /><span>Відгук від {dateLabel(application.createdAt)}</span></div><details className="op-student-snapshot-details"><summary><FileText size={18} />Надіслані дані<ChevronDown size={17} /></summary><>{application.resumeShared === false ? <p>{application.studentName} · {application.contact}</p> : <ResumeSnapshot resume={{ ...application.resumeSnapshot, contact: application.contact }} />}</>{application.message && <ReadSection title="Супровідне повідомлення">{application.message}</ReadSection>}<p className="op-student-muted">Компанія бачить версію резюме на момент відгуку.</p></details><section className="op-student-messages" aria-label="Листування щодо відгуку"><div className="op-student-conversation-note"><MessageCircle size={17} />Розмова щодо цієї заявки · безкоштовно</div>{application.messages.length ? application.messages.map(message => <article key={message.id} className={`op-student-message ${message.authorId === data.actor.id ? 'op-student-message-own' : ''}`}><span>{message.authorName}</span><p>{message.body}</p><time dateTime={message.createdAt}>{new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }).format(new Date(message.createdAt))}</time></article>) : <p className="op-student-messages-empty">Повідомлень у цій розмові ще немає.</p>}<div ref={endRef} /></section>{closed ? <p className="op-student-ended-note"><ShieldCheck size={17} />{application.status === 'withdrawn' ? 'Відгук відкликано. Нові повідомлення недоступні.' : 'Листування завершено.'}</p> : <form className="op-student-message-composer" onSubmit={event => { event.preventDefault(); if (!draft.trim()) return; void execute({ type: 'application.message', id: application.id, body: draft.trim() }).then(ok => { if (ok) setDraft('') }) }}><label className="op-sr-only" htmlFor={`career-message-${application.id}`}>Повідомлення компанії</label><textarea id={`career-message-${application.id}`} rows={2} maxLength={3000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишіть компанії…" /><button type="submit" className="op-button" aria-label="Надіслати повідомлення" disabled={busy || !draft.trim()}><Send size={18} /></button></form>}{!closed && <div className="op-student-withdraw">{withdrawConfirm ? <><p>Відкликати цей відгук? Компанія побачить його новий статус. Уже завантажені нею файли технічно відкликати неможливо.</p><div><button type="button" className="op-button op-button-secondary" onClick={() => setWithdrawConfirm(false)} disabled={busy}>Залишити відгук</button><button type="button" className="op-button op-button-danger" disabled={busy} onClick={() => void execute({ type: 'application.status', id: application.id, status: 'withdrawn' }).then(ok => { if (ok) { setWithdrawConfirm(false); toast('Відгук відкликано.') } })}>Відкликати</button></div></> : <button type="button" className="op-student-text-button" onClick={() => setWithdrawConfirm(true)}>Відкликати відгук</button>}</div>}</div>
+  return <div className="op-student-conversation"><div className="op-student-application-status"><StatusPill status={application.status} /><span>Відгук від {dateLabel(application.createdAt)}</span></div><details className="op-student-snapshot-details"><summary><FileText size={18} />Надіслані дані<ChevronDown size={17} /></summary><>{application.resumeShared === false ? <p>{application.studentName} · {application.contact}</p> : <ResumeSnapshot resume={{ ...application.resumeSnapshot, contact: application.contact }} />}</>{application.message && <ReadSection title="Супровідне повідомлення">{application.message}</ReadSection>}<p className="op-student-muted">Компанія бачить версію резюме на момент відгуку.</p></details><section className="op-student-messages" aria-label="Листування щодо відгуку"><div className="op-student-conversation-note"><MessageCircle size={17} />Пропозиція: {data.opportunities.find(item => item.id === application.opportunityId)?.title || application.opportunityTitle || 'Архівна публікація'}</div>{application.messages.length ? application.messages.map(message => <article key={message.id} className={`op-student-message ${message.authorId === data.actor.id ? 'op-student-message-own' : ''}`}><span>{message.authorName}</span><p>{message.body}</p><time dateTime={message.createdAt}>{new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }).format(new Date(message.createdAt))}</time></article>) : <p className="op-student-messages-empty">Повідомлень у цій розмові ще немає.</p>}<div ref={endRef} /></section>{closed ? <p className="op-student-ended-note"><ShieldCheck size={17} />{application.status === 'withdrawn' ? 'Відгук відкликано. Нові повідомлення недоступні.' : 'Листування завершено.'}</p> : <form className="op-student-message-composer" onSubmit={event => { event.preventDefault(); if (!draft.trim()) return; void execute({ type: 'application.message', id: application.id, body: draft.trim() }).then(ok => { if (ok) setDraft('') }) }}><label className="op-sr-only" htmlFor={`career-message-${application.id}`}>Повідомлення компанії</label><textarea id={`career-message-${application.id}`} rows={2} maxLength={3000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишіть компанії…" /><button type="submit" className="op-button" aria-label="Надіслати повідомлення" disabled={busy || !draft.trim()}><Send size={18} /></button></form>}{!closed && <div className="op-student-withdraw">{withdrawConfirm ? <><p>Відкликати цей відгук? Компанія побачить його новий статус. Уже завантажені нею файли технічно відкликати неможливо.</p><div><button type="button" className="op-button op-button-secondary" onClick={() => setWithdrawConfirm(false)} disabled={busy}>Залишити відгук</button><button type="button" className="op-button op-button-danger" disabled={busy} onClick={() => void execute({ type: 'application.status', id: application.id, status: 'withdrawn' }).then(ok => { if (ok) { setWithdrawConfirm(false); toast('Відгук відкликано.') } })}>Відкликати</button></div></> : <button type="button" className="op-student-text-button" onClick={() => setWithdrawConfirm(true)}>Відкликати відгук</button>}</div>}</div>
 }
