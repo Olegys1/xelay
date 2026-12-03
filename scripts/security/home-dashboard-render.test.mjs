@@ -72,10 +72,10 @@ function fixture(options = {}) {
 
 test('the learning greeting uses the given name instead of guessing from surname-first display names', () => {
   const { html } = fixture({ displayName: 'Плєтніков Олег', firstName: 'Олег' })
-  assert.match(html, /id="hd-page-title">Привіт, Олег\./)
+  assert.match(html, /id="hd-page-title">Привіт, Олег<\/h1>/)
   assert.doesNotMatch(html, /Привіт, Плєтніков/)
   const legacy = fixture({ displayName: 'Плєтніков Олег' }).html
-  assert.match(legacy, /id="hd-page-title">Привіт\./)
+  assert.match(legacy, /id="hd-page-title">Привіт<\/h1>/)
   assert.doesNotMatch(legacy, /Привіт, Плєтніков/)
 })
 
