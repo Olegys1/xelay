@@ -13,6 +13,23 @@ test('regular SQL ledger, notifications, weekly invoice and authenticated paymen
  const service=async(action,user,data)=>(await run(null,'select xelay_business_checkout_service($1,$2,$3::jsonb) data',[action,user,JSON.stringify(data)],{service:true}))[0].data
  const tutor=(await db.query("insert into business_private.tutors(owner_id,status,data,price_minor,minutes)values($1,'approved',$2,40000,60)returning id",[ids.editor,JSON.stringify({name:'Tutor',subject:'Math'})])).rows[0].id
  const offer=(await db.query("insert into business_private.tutor_offers(tutor_id,title,subject,description,price_minor,minutes,status)values($1,'Math lesson','Math','Complete explanation of mathematics',40000,60,'published')returning id",[tutor])).rows[0].id
+
+ await t.test('urgent availability is owner-only, persisted, and enforced for discovery and replies',async()=>{
+  const workspace=async who=>(await run(who,'select xelay_tutoring_workspace() data'))[0].data;
+  const change=async(who,enabled,revision)=>run(who,'select xelay_set_tutor_urgent($1,$2)',[enabled,revision]);
+  let rev=(await workspace('editor')).profiles.find(p=>p.id===tutor).revision;
+  await assert.rejects(change('student',false,rev),/BUSINESS_FORBIDDEN/);
+  const cmd=async(who,command)=>(await run(who,'select xelay_tutoring_command($1::jsonb) data',[JSON.stringify(command)]))[0].data;
+  const request=await cmd('student',{type:'urgent.create',subject:'Math',topic:'Help with equations',budget:500,startsAt:new Date(Date.now()+3600000).toISOString(),minutes:60});
+  await change('editor',false,rev);
+  const hidden=await workspace('editor');assert.equal(hidden.profiles.find(p=>p.id===tutor).acceptsUrgent,false);assert.equal(hidden.urgentRequests.some(r=>r.id===request.id),false);
+  await assert.rejects(cmd('editor',{type:'urgent.reply',requestId:request.id,offerId:offer,price:400,message:'Can explain the topic'}),/BUSINESS_FORBIDDEN/);
+  assert.equal((await db.query('select business_private.notification_urgent_eligible($1,$2) ok',[request.id,ids.editor])).rows[0].ok,false);
+  await assert.rejects(change('editor',true,rev),/BUSINESS_STALE/);
+  await change('editor',true,rev+1);
+  assert.equal((await workspace('editor')).urgentRequests.some(r=>r.id===request.id),true);
+  await cmd('student',{type:'urgent.cancel',id:request.id});
+ });
  const slot=(await db.query("insert into business_private.slots(tutor_id,starts_at,ends_at) values($1,now()-interval '2 days',now()-interval '2 days'+interval '1 hour') returning id",[tutor])).rows[0].id
  await db.query("insert into business_private.bookings(tutor_id,slot_id,student_id,status,topic,starts_at,ends_at,price_minor,snapshot) values($1,$2,$3,'cancelled','Previous contact',now()-interval '2 days',now()-interval '2 days'+interval '1 hour',40000,'{}')",[tutor,slot,ids.student])
  const first=new Date(Date.now()+2*86400000).toISOString().slice(0,10)+'T15:00'
