@@ -8,7 +8,7 @@ export interface TutorUrgentRequest { id: string; studentId: string; subject: st
 export interface TutorUrgentReply { commissionPolicy?: string; id: string; requestId: string; tutorId: string; offerId: string; price: number; message: string; status: 'pending' | 'accepted' | 'declined' | 'withdrawn'; createdAt: string }
 export type BookingStatus = 'requested' | 'awaiting_payment' | 'confirmed' | 'paid' | 'completion_requested' | 'completed' | 'cancelled' | 'disputed' | 'expired'
 export interface TutorActor { name?: string; id: string; role: 'student' | 'tutor' | 'admin' | 'demo-payment' }
-export interface TutorProfile { id: string; ownerId: string; name: string; subject: string; topics: string; about: string; languages: string; price: number; minutes: number; review: TutorReview; reviewNote: string; revision: number; priority?: TutorPriority }
+export interface TutorProfile { id: string; ownerId: string; name: string; subject: string; topics: string; about: string; languages: string; price: number; minutes: number; review: TutorReview; reviewNote: string; revision: number; priority?: TutorPriority; acceptsUrgent?: boolean }
 export interface TutorSlot { id: string; tutorId: string; startsAt: string; endsAt: string; offerId?: string; urgentRequestId?: string; reserved?: boolean }
 export interface TutorBooking { commissionHistory?: { action: string; at: string; note?: string | null }[]; commissionBeforeReview?: string | null; commissionPolicy?: string | null; commissionState?: string | null; recentPairCancellations?: number; studentName?: string; id: string; tutorId: string; studentId: string; slotId: string; topic: string; startsAt: string; endsAt: string; status: BookingStatus; price: number; commissionBps: number; tutorName: string; subject: string; holdUntil: string | null; paymentReference: string | null; createdAt: string; review: { rating: number; text: string } | null; note: string; offerId?: string; offerTitle?: string }
 export interface TutoringState { version: 1; profiles: TutorProfile[]; slots: TutorSlot[]; bookings: TutorBooking[]; audit: { id: string; actorId: string; action: string; entityId: string; at: string }[]; offers?: TutorOffer[]; messages?: TutorMessage[]; urgentRequests?: TutorUrgentRequest[]; urgentReplies?: TutorUrgentReply[] }
@@ -16,6 +16,7 @@ export type TutorCommand =
  | { type: 'profile.save'; profile: TutorProfile; expectedRevision: number }
  | { type: 'profile.submit'; id: string; expectedRevision: number }
  | { type: 'profile.review'; id: string; expectedRevision: number; status: 'approved' | 'changes'; note: string }
+ | { type: 'profile.urgent'; id: string; enabled: boolean; expectedRevision: number }
  | { type: 'profile.priority'; id: string; priority: TutorPriority; expectedRevision: number }
  | { type: 'offer.save'; offer: TutorOffer; expectedRevision: number }
  | { type: 'offer.publish'; id: string; expectedRevision: number }
@@ -76,7 +77,7 @@ export function tutorUrgentShortlist(input: TutoringState, request: TutorUrgentR
  if (request.status !== 'open' || Date.parse(request.startsAt) <= now) return []
  return state.offers.filter(o => o.status === 'published' && urgentRequestMatchesOffer(request, o)).flatMap(offer => {
   const profile = state.profiles.find(p => p.id === offer.tutorId && p.review === 'approved' && p.ownerId !== request.studentId)
-  if (!profile || state.bookings.some(b => b.tutorId === profile.id && RESERVED.includes(b.status) && overlaps(b, interval))) return []
+  if (!profile || profile.acceptsUrgent === false || state.bookings.some(b => b.tutorId === profile.id && RESERVED.includes(b.status) && overlaps(b, interval))) return []
   // Published slots advertise availability. Only an actual reservation occupies time;
   // an urgent lesson may use part of a larger free slot at terms the tutor confirms.
   return [{ profile, offer }]
@@ -125,6 +126,13 @@ export function applyTutorCommand(input: TutoringState, actor: TutorActor, comma
  const participant = (b: TutorBooking) => ensure((actor.role === 'student' && b.studentId === actor.id) || (actor.role === 'tutor' && profile(b.tutorId).ownerId === actor.id), 'Немає доступу до цього запису.')
  const offer = (key: string) => { const o = state.offers.find(o => o.id === key); ensure(o, 'Пропозицію не знайдено.'); own(profile(o.tutorId)); entityId = o.id; return o }
  switch (command.type) {
+ case 'profile.urgent': {
+  const p = state.profiles.find(p => p.id === command.id)
+  ensure(p && p.ownerId === actor.id, 'Немає доступу до цього репетитора.')
+  ensure(p.revision === command.expectedRevision, 'Дані змінено. Оновіть сторінку.')
+  ensure(typeof command.enabled === 'boolean', 'Оберіть доступність.')
+  p.acceptsUrgent = command.enabled; p.revision++; entityId = p.id; break
+ }
  case 'profile.priority': {
   const p = profile(command.id); own(p)
   ensure(p.revision === command.expectedRevision, 'Профіль змінився. Оновіть сторінку.')

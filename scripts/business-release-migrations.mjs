@@ -20,4 +20,5 @@ export const businessReleaseMigrations=[
  '20261203144718_urgent_lesson_commissions.sql',
  '20261203175426_regular_lessons_billing.sql',
  '20261203180534_regular_notifications_polish.sql',
+ '20261203200201_tutor_urgent_availability.sql',
 ]

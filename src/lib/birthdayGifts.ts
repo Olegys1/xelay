@@ -91,6 +91,13 @@ export async function loadBirthdayDiscount(userId:string,signal?:AbortSignal):Pr
 export function birthdayGiftPending(gift:BirthdayGift,now=Date.now()){
   return gift.gift_kind==='discount_coupon'?!gift.coupon_redeemed_at&&Date.parse(gift.coupon_expires_at||'')>now:!gift.claimed_at
 }
+// Gift validity and the day of its automatic greeting are separate.
+export function birthdayGreetingDue(gift: BirthdayGift, now = Date.now()) {
+  const offered = Date.parse(gift.offered_at)
+  if (!Number.isFinite(offered) || offered > now || !birthdayGiftPending(gift, now)) return false
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' })
+  return day.format(offered) === day.format(now)
+}
 export async function offerBirthdayGift(adminId: string, targetUserId: string, signal?: AbortSignal, greetingName = ''): Promise<BirthdayGift> {
   if (!UUID.test(targetUserId) || typeof greetingName !== 'string' || greetingName.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(greetingName)) throw invalid()
   return parseBirthdayGift(await rpc(adminId, 'xelay_admin_offer_birthday_gift', { p_user_id: targetUserId, p_greeting_name: greetingName.trim() }, signal))

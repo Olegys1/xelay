@@ -4,13 +4,13 @@ import { useAuth } from '../../context/AuthContext'
 import { useBilling } from '../../context/BillingContext'
 import { useNotificationPreferences } from '../../context/NotificationPreferencesContext'
 import { useToast } from '../../context/ToastContext'
-import { BIRTHDAY_GIFT_EVENT, BIRTHDAY_REFRESH_EVENT, birthdayGiftPending,claimBirthdayGift, loadBirthdayGifts, type BirthdayGift } from '../../lib/birthdayGifts'
+import { BIRTHDAY_GIFT_EVENT, BIRTHDAY_REFRESH_EVENT, birthdayGreetingDue,claimBirthdayGift, loadBirthdayGifts, type BirthdayGift } from '../../lib/birthdayGifts'
 import { BirthdayGiftCard } from './BirthdayGiftCard'
 import { AppreciationGiftExperience } from '../community/AppreciationGiftExperience'
 import { ordinaryNotificationAttentionEnabled } from '../../lib/notificationAttention'
 
 const dismissedKey = (user: string, gift: string) => `xelay:birthday-dismissed:${user}:${gift}`
-function dismissed(user: string, gift: string) { try { return sessionStorage.getItem(dismissedKey(user, gift)) === '1' } catch { return false } }
+function dismissed(user: string, gift: string) { try { return localStorage.getItem(dismissedKey(user, gift)) === '1' } catch { return false } }
 export function BirthdayGiftExperience({ blocked = false }: { blocked?: boolean }) {
   const [appreciationReady, setAppreciationReady] = useState(false)
   const birthdayAvailability = useCallback((ready: boolean, open: boolean) => setAppreciationReady(ready && !open), [])
@@ -38,7 +38,7 @@ export function BirthdayGiftInbox({ blocked = false, onAvailability }: { blocked
   const open = useRef<string | null>(null); open.current = snapshot.owner === userId ? snapshot.openId : null
   const selection = snapshot.owner === userId ? snapshot.gifts.find(gift => gift.id === snapshot.openId) : undefined
   const visible = !blocked && Boolean(selection) && (automatic.current || explicitlyOpened.current)
-  const birthdayWaiting = !dismissedForAvailability.current && automatic.current && snapshot.owner === userId && snapshot.gifts.some(gift => birthdayGiftPending(gift) && !dismissed(userId, gift.id))
+  const birthdayWaiting = !dismissedForAvailability.current && automatic.current && snapshot.owner === userId && snapshot.gifts.some(gift => birthdayGreetingDue(gift) && !dismissed(userId, gift.id))
   useEffect(() => { onAvailability?.(!blocked && !preferencesLoading && loadedOwner === userId, visible || birthdayWaiting) }, [blocked, preferencesLoading, loadedOwner, userId, visible, birthdayWaiting, onAvailability])
   useEffect(() => {
     alive.current = true; const actor = userId
@@ -56,7 +56,7 @@ export function BirthdayGiftInbox({ blocked = false, onAvailability }: { blocked
         const requested = notificationId ? gifts.find(gift => gift.notification_id === notificationId) : undefined
         if (notificationId && !requested) notification.current({ id: 'birthday-gift', title: 'Подарунок недоступний', description: 'Оновіть сповіщення та перевірте, що ви увійшли у свій акаунт.', tone: 'error' })
         const retained = open.current ? gifts.find(gift => gift.id === open.current) : undefined
-        const pending = automatic.current ? gifts.find(gift => birthdayGiftPending(gift) && !dismissed(actor, gift.id)) : undefined
+        const pending = automatic.current ? gifts.find(gift => birthdayGreetingDue(gift) && !dismissed(actor, gift.id)) : undefined
         setSnapshot({ owner: actor, gifts, openId: requested?.id || retained?.id || pending?.id || null })
         setLoadedOwner(actor)
         setError('')
@@ -87,7 +87,7 @@ export function BirthdayGiftInbox({ blocked = false, onAvailability }: { blocked
     if (blocked || preferencesLoading || !attentionEnabled || !userId) return
     setSnapshot(current => {
       if (current.owner !== userId || current.openId) return current
-      const pending = current.gifts.find(gift => birthdayGiftPending(gift) && !dismissed(userId, gift.id))
+      const pending = current.gifts.find(gift => birthdayGreetingDue(gift) && !dismissed(userId, gift.id))
       return pending ? { ...current, openId: pending.id } : current
     })
   }, [userId, blocked, preferencesLoading, attentionEnabled])
@@ -98,7 +98,7 @@ export function BirthdayGiftInbox({ blocked = false, onAvailability }: { blocked
   }, [celebrating])
   const close = () => {
     if (locked.current) return
-    if (selection) { try { sessionStorage.setItem(dismissedKey(userId, selection.id), '1') } catch { /* Session dismissal is optional. */ } }
+    if (selection) { try { localStorage.setItem(dismissedKey(userId, selection.id), '1') } catch { /* Persistent dismissal is optional. */ } }
     explicitlyOpened.current = false
     dismissedForAvailability.current = true
     setSnapshot(current => ({ ...current, openId: null })); setError(''); setCelebrating(false)

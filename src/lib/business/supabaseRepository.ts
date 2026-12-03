@@ -1,3 +1,4 @@
+import type { RegularView } from '../../components/business/RegularLessons'
 import type { TutorCommand, TutorProfile, TutorBooking, TutoringState } from './tutoring'
 import type { CustomPackage, PackageStore, PackageTerms } from './customOffers'
 import type { BusinessKind } from './plans'
@@ -51,7 +52,7 @@ const messages: Record<string,string>={
 }
 
 /** Both adapters use the signed-in user's session. The UI actor is never sent as authorization. */
-export interface TutoringAsyncRepository { mode: 'server'; load(): Promise<TutoringState>; execute(command: TutorCommand): Promise<TutoringState> }
+export interface TutoringAsyncRepository { mode: 'server'; load(): Promise<TutoringState>; loadRegular?(): Promise<RegularView>; execute(command: TutorCommand): Promise<TutoringState> }
 export interface OrganizerAsyncRepository { mode: 'server'; load(): Promise<OrganizerState>; execute(command: OrganizerCommand): Promise<OrganizerState> }
 const iso = (value: unknown) => { const parsed = Date.parse(string(value)); return Number.isFinite(parsed) ? new Date(parsed).toISOString() : fail() }
 function domainRows(value: unknown, stringKeys: string[], dateKeys: string[] = []): Row[] {
@@ -82,7 +83,8 @@ async function callBusinessRpc(client:BusinessRpcClient,name:string,args?:Record
 }
 export function createSupabaseTutoringRepository(client:BusinessRpcClient):TutoringAsyncRepository {
  const load=async()=>decodeTutoringWorkspace(await callBusinessRpc(client,'xelay_tutoring_workspace'))
- return {mode:'server',load,async execute(command){
+ return {mode:'server',load,loadRegular:async()=>await callBusinessRpc(client,'xelay_regular_lessons',{command:{type:'load'}}) as RegularView,async execute(command){
+  if(command.type==='profile.urgent'){await callBusinessRpc(client,'xelay_set_tutor_urgent',{p_enabled:command.enabled,p_revision:command.expectedRevision});return load()}
   if(command.type==='booking.demo-pay')throw new Error('Оплату підтверджує платіжний сервіс. Імітація недоступна.')
   await callBusinessRpc(client,'xelay_tutoring_command',{command});return load()
  }}

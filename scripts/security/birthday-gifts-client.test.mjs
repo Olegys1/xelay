@@ -20,8 +20,9 @@ const other = '22222222-2222-4222-8222-222222222222'
 const giftId = '33333333-3333-4333-8333-333333333333'
 const notificationId = '44444444-4444-4444-8444-444444444444'
 const foreignId = '55555555-5555-4555-8555-555555555555'
+const offeredToday = new Date().toISOString()
 const pendingGift = (changes = {}) => ({ id: giftId, notification_id: notificationId, recipient_name: 'Synthetic recipient', gift_year: 2026,
-  offered_at: '2026-10-26T10:00:00+00:00', claimed_at: null, valid_from: null, valid_until: null, newly_claimed: false, ...changes })
+  offered_at: offeredToday, claimed_at: null, valid_from: null, valid_until: null, newly_claimed: false, ...changes })
 const claimedGift = (changes = {}) => pendingGift({ claimed_at: '2026-10-26T10:01:00Z', valid_from: '2026-10-26T10:01:00Z',
   valid_until: '2026-11-26T10:01:00Z', newly_claimed: true, ...changes })
 const couponGift=(changes={})=>pendingGift({gift_kind:'discount_coupon',offered_at:new Date().toISOString(),coupon_expires_at:new Date(Date.now()+7*86400000).toISOString(),coupon_redeemed_at:null,coupon_plan_id:null,...changes})
@@ -199,7 +200,7 @@ test('timeout settles a hung session check or provider and cleans up, without is
 
 function experienceFixture(options = {}) {
   const exports = {}, slots = [], effects = [], calls = [], timers = new Map(), events = []
-  const window = new EventTarget(), document = { visibilityState: 'visible' }, storage = new Map()
+  const window = new EventTarget(), document = { visibilityState: 'visible' }, storage = options.storage ?? new Map()
   let cursor = 0, dirty = false, tree, timerId = 0, authUser = { id: owner }, blocked = false
   let preferences = { loading: false, enabled: true, ...options.preferences }
   const hooks = {
@@ -221,7 +222,7 @@ function experienceFixture(options = {}) {
   const BirthdayGiftCard = () => null
   vm.runInNewContext(experienceCode, {
     exports, AbortController, CustomEvent: CustomEventMock, window, document,
-    sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     require(name) {
       if (name === 'react') return hooks
       if (name === 'react/jsx-runtime') return runtime
@@ -232,7 +233,7 @@ function experienceFixture(options = {}) {
       if (name === '../../lib/notificationAttention') return attentionPolicy
       if (name === '../../context/ToastContext') return { useToast: () => ({ notify: value => calls.push(['toast', value]) }) }
       if (name === '../../lib/birthdayGifts') return {
-        birthdayGiftPending:clientFixture().api.birthdayGiftPending,
+        birthdayGreetingDue:clientFixture().api.birthdayGreetingDue,
         BIRTHDAY_GIFT_EVENT: 'xelay-birthday-gift-open', BIRTHDAY_REFRESH_EVENT: 'xelay-birthday-gift-refresh',
         loadBirthdayGifts: async (...args) => { calls.push(['load', ...args]); return options.load ? options.load(...args) : [pendingGift()] },
         claimBirthdayGift: async (...args) => { calls.push(['claim', ...args]); return options.claim ? options.claim(...args) : claimedGift() },
@@ -387,3 +388,29 @@ test('stale same-account claim finalizer cannot unlock a newer claim after an ac
   assert.equal(fx.card().busy, false)
   fx.unmount()
 })
+
+
+test('greeting ends at Kyiv midnight but an unused gift remains available', () => {
+ const {api}=clientFixture();
+ const gift=pendingGift({offered_at:'2026-12-03T21:59:00Z'});
+ assert.equal(api.birthdayGreetingDue(gift,Date.parse('2026-12-03T21:59:30Z')),true);
+ assert.equal(api.birthdayGreetingDue(gift,Date.parse('2026-12-03T22:00:00Z')),false);
+ assert.equal(api.birthdayGreetingDue(gift,Date.parse('2026-12-08T10:00:00Z')),false);
+ assert.equal(api.birthdayGiftPending(gift,Date.parse('2026-12-08T10:00:00Z')),true);
+ assert.equal(api.birthdayGreetingDue(gift,Date.parse('2026-12-03T20:00:00Z')),false);
+});
+
+test('old greeting does not pop up but can still be opened from its notification', async()=>{
+ const fx=experienceFixture({load:async()=>[pendingGift({offered_at:'2020-01-01T10:00:00Z'})]});
+ await fx.flush();
+ assert.equal(fx.card(),undefined);
+ fx.open();
+ await fx.flush();
+ assert.ok(fx.card());
+});
+
+
+test('closing a greeting survives a fresh browser session and remains scoped to the gift owner',async()=>{
+ const storage=new Map();const first=experienceFixture({storage});await first.flush();assert.ok(first.card());first.close();first.unmount();
+ const next=experienceFixture({storage});await next.flush();assert.equal(next.card(),undefined);next.open();await next.flush();assert.ok(next.card());next.unmount();
+});
