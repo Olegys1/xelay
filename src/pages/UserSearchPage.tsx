@@ -1,3 +1,4 @@
+import { PersonalProfileBadge } from '../components/PersonalProfileBadge'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, Check, Loader2, Megaphone, Search, Users, UserRound, X } from 'lucide-react'
@@ -327,7 +328,7 @@ function PeopleSearch({ active }: { active: boolean }) {
                 >
                   <Avatar person={person} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold sm:text-base"><span className="truncate">{person.full_name || 'Учасник Xelay'}</span><PremiumBadge isPremium={Boolean(premiumIdentities[person.id]?.is_premium)} emojiStatus={premiumIdentities[person.id]?.emoji_status} textStatus={premiumIdentities[person.id]?.status_text} compact /></span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold sm:text-base"><span className="truncate">{person.full_name || 'Учасник Xelay'}</span><PersonalProfileBadge userId={person.id} /><PremiumBadge isPremium={Boolean(premiumIdentities[person.id]?.is_premium)} emojiStatus={premiumIdentities[person.id]?.emoji_status} textStatus={premiumIdentities[person.id]?.status_text} compact /></span>
                     <span className="mt-0.5 block truncate text-sm text-muted-foreground">@<UsernameMatch username={person.username} term={term} /></span>
                     <span className="mt-1 block truncate text-xs text-muted-foreground">{[person.faculty, person.specialty, person.study_year ? `${person.study_year} курс` : ''].filter(Boolean).join(' · ') || 'Учасник університетської спільноти'}</span>
                   </span>

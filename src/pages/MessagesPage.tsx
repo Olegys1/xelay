@@ -1,3 +1,4 @@
+import { PersonalProfileBadge } from '../components/PersonalProfileBadge'
 import { ChangeEvent, FormEvent, Fragment, KeyboardEvent, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ArrowLeft, BarChart3, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock3, Copy, FileText, Loader2, Megaphone, MessageCircle, Paperclip, Pin, PinOff, Reply, RotateCcw, Search, Send, Smile, Sparkles, Trash2, UsersRound, X } from 'lucide-react'
@@ -1777,7 +1778,7 @@ function MessagesWorkspace({ initialConversationId }: { initialConversationId?: 
                     <span className="flex items-start justify-between gap-2">
                       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-semibold">{conversation.peer.full_name}</span>
-                        <PremiumBadge isPremium={Boolean(peerPremium[conversation.peer.id]?.is_premium)} emojiStatus={peerPremium[conversation.peer.id]?.emoji_status} textStatus={peerPremium[conversation.peer.id]?.status_text} compact />
+                        <PersonalProfileBadge userId={conversation.peer.id} /><PremiumBadge isPremium={Boolean(peerPremium[conversation.peer.id]?.is_premium)} emojiStatus={peerPremium[conversation.peer.id]?.emoji_status} textStatus={peerPremium[conversation.peer.id]?.status_text} compact />
                       </span>
                       {conversation.lastMessage && <span className="max-w-[32%] shrink-0 text-right text-[10px] leading-relaxed text-muted-foreground">{formatTime(conversation.lastMessage.created_at)}</span>}
                     </span>
@@ -1811,7 +1812,7 @@ function MessagesWorkspace({ initialConversationId }: { initialConversationId?: 
                   >
                     <Avatar profile={selectedConversation.peer} size="w-10 h-10" />
                     <div className="min-w-0 flex-1">
-                      <h2 className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold"><span className="truncate">{selectedConversation.peer.full_name}</span><PremiumBadge isPremium={Boolean(peerPremium[selectedConversation.peer.id]?.is_premium)} emojiStatus={peerPremium[selectedConversation.peer.id]?.emoji_status} textStatus={peerPremium[selectedConversation.peer.id]?.status_text} compact /></h2>
+                      <h2 className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold"><span className="truncate">{selectedConversation.peer.full_name}</span><PersonalProfileBadge userId={selectedConversation.peer.id} /><PremiumBadge isPremium={Boolean(peerPremium[selectedConversation.peer.id]?.is_premium)} emojiStatus={peerPremium[selectedConversation.peer.id]?.emoji_status} textStatus={peerPremium[selectedConversation.peer.id]?.status_text} compact /></h2>
                       <p className="truncate text-xs text-muted-foreground">{[selectedConversation.peer.faculty, selectedConversation.peer.specialty].filter(Boolean).join(' · ') || 'Учасник Xelay'}</p>
                     </div>
                   </Link>
