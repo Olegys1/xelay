@@ -1,3 +1,4 @@
+import { PersonalProfileBadge } from '../components/PersonalProfileBadge'
 import { usePageSeo } from '../lib/usePageSeo'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
@@ -196,7 +197,7 @@ export function PublicProfilePage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h1 className="text-xl font-bold text-foreground break-words">{profile.full_name || 'Учасник Xelay'}</h1>
-                      <PremiumBadge userId={id} showBadge={badgeVisibility?.showParticipant === true} />
+                      <PersonalProfileBadge userId={id} /><PremiumBadge userId={id} showBadge={badgeVisibility?.showParticipant === true} />
                       <TeacherBadge verified={teacher?.verified && badgeVisibility?.showTeacher === true} />
                       <SupporterBadge userId={id} />
                       <AppreciationBadge userId={id} />

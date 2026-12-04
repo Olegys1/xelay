@@ -1,3 +1,4 @@
+import { PersonalProfileBadge } from '../components/PersonalProfileBadge'
 import { useState, useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useAuth } from '../context/AuthContext'
@@ -306,7 +307,7 @@ const mappedQuestions: Question[] =
   <h1 className="text-xl font-bold text-foreground">
     {xelayUser?.name || 'Користувач'}
   </h1>
-  <PremiumBadge isPremium={isPremium} emojiStatus={emojiStatus} textStatus={textStatus} showBadge={badgeVisibility?.showParticipant === true} />
+  <PersonalProfileBadge userId={authUser?.id} /><PremiumBadge isPremium={isPremium} emojiStatus={emojiStatus} textStatus={textStatus} showBadge={badgeVisibility?.showParticipant === true} />
   <SupporterBadge userId={authUser?.id} />
   <AppreciationBadge userId={authUser?.id} />
   <HalloweenBadge userId={authUser?.id} />
