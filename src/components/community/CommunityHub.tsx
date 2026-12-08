@@ -61,7 +61,7 @@ export function CommunityHub({ gateway, userId, unitId, roleLabel, onLogin, onLe
    if (alive.current && seq === threadSequence.current) { setSelected(data.post); setThread(old => offset && old ? { ...data, replies: [...old.replies, ...data.replies] } : data) }
   } catch (e) { if (alive.current && seq === threadSequence.current) { setThread(null); setSelected(null); setError(communityError(e)) } }
  }, [gateway])
- const openPost = (post: CommunityPost) => { history.replaceState(null,'',`#post=${post.id}`); if(userId)void gateway.mutate('view',{post_id:post.id},crypto.randomUUID()).then(()=>loadThread(post)).catch(()=>{}); setSelected(post); setThread(null);  setError(''); void loadThread(post) }
+ const openPost = (post: CommunityPost) => { history.replaceState(null,'',`#post=${post.id}`); if(userId)void gateway.mutate('view',{post_id:post.id},crypto.randomUUID()).then(()=>loadThread(post)).catch(()=>{}); setSelected(post.author_name ? post : null); setThread(null);  setError(''); void loadThread(post) }
  const run = async (action: string, payload: Record<string, unknown>, success = 'Зміни збережено') => {
   if (mutation.current) return false
   mutation.current = true; setBusy(true); setError(''); setNotice('')
