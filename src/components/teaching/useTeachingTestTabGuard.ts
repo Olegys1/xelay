@@ -41,9 +41,15 @@ export function useTeachingTestTabGuard(
     setPendingCount(queued.current.length)
     if (!scope) return
     const prefix = `${keyPrefix}${scope}:`
-    let hidden = document.visibilityState === 'hidden'
+    let hidden = false
+    let departing = false
     let sending: Promise<boolean> | null = null
     let active = true
+    let visibilityTimer: number | null = null
+    const cancelVisibility = () => {
+      if (visibilityTimer !== null) window.clearTimeout(visibilityTimer)
+      visibilityTimer = null
+    }
 
     function drain(): Promise<boolean> {
       if (sending) return sending
@@ -79,23 +85,37 @@ export function useTeachingTestTabGuard(
     enqueue.current = queueExit
 
     function updateVisibility(nowHidden: boolean) {
-      if (nowHidden && !hidden) void queueExit()
+      if (departing) return
+      if (nowHidden && !hidden) {
+        // Ignore transient browser UI/lifecycle transitions. A sustained tab
+        // switch is still an exit; reload/pagehide is not evidence of one.
+        visibilityTimer = window.setTimeout(() => {
+          visibilityTimer = null
+          if (active && document.visibilityState === 'hidden') void queueExit()
+        }, 1500)
+      }
+      if (!nowHidden) cancelVisibility()
       hidden = nowHidden
       void drain()
     }
 
     const visibilityChanged = () => updateVisibility(document.visibilityState === 'hidden')
-    const pageHidden = () => updateVisibility(true)
+    const pageHidden = () => { departing = true; cancelVisibility(); hidden = false }
+    const pageShown = () => { departing = false; updateVisibility(document.visibilityState === 'hidden') }
     document.addEventListener('visibilitychange', visibilityChanged)
     window.addEventListener('pagehide', pageHidden)
+    window.addEventListener('pageshow', pageShown)
     window.addEventListener('online', drain)
     const retry = window.setInterval(() => void drain(), 2500)
     void drain()
+    updateVisibility(document.visibilityState === 'hidden')
     return () => {
       active = false
+      cancelVisibility()
       enqueue.current = () => Promise.resolve(false)
       document.removeEventListener('visibilitychange', visibilityChanged)
       window.removeEventListener('pagehide', pageHidden)
+      window.removeEventListener('pageshow', pageShown)
       window.removeEventListener('online', drain)
       window.clearInterval(retry)
     }
