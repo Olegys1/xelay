@@ -1,6 +1,10 @@
 # Server-side administrator MFA
 
-Status: local implementation and isolated tests only. No production migration applied.
+Status: production migration applied on 2026-12-08 after explicit release authorization.
+The production read-only verification rejected an AAL1 administrative RPC,
+preserved own-role access and accepted the same RPC at AAL2 with a verified factor.
+This exercised database authorization using transaction-local claims; it did not
+perform a fresh interactive TOTP login. No user records, attempts or grades changed.
 
 The production catalog inspected on 2026-12-08 had a role-only
 `public.xelay_is_platform_admin()`. The historical MFA migration is not evidence
