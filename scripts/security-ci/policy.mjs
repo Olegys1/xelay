@@ -973,6 +973,7 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'scripts/security/teaching-test-recovery.test.mjs',
   'tests/business-combined-analytics.test.mjs',
   'tests/business-regular-database.test.mjs',
   'tests/business-urgent-commission.test.mjs',
