@@ -1,5 +1,18 @@
 // Keep additions explicit: a busy local checkout can contain unrelated untracked tests.
 export const TASK_FILES = Object.freeze([
+  'scripts/security/faculty-community.test.mjs',
+  'supabase/migrations/20261208210241_faculty_community.sql',
+  'src/lib/community/types.ts',
+  'src/lib/community/gateway.ts',
+  'src/lib/community/preview.ts',
+  'src/components/community/CommunityHub.tsx',
+  'src/components/community/ForumThread.tsx',
+  'src/components/community/CommunityScene.tsx',
+  'src/components/community/CommunityMotion.css',
+  'src/components/community/CommunityHub.css',
+  'src/components/community/LocalCommunityHubPreview.tsx',
+  'src/pages/CommunityHubPage.tsx',
+  'scripts/preview-community-hub.mjs',
   'scripts/security/admin-mfa-server.test.mjs',
   'supabase/migrations/20261208141752_admin_mfa_server_enforcement.sql',
   'src/components/business/TutorCombinedAnalytics.tsx',
@@ -975,6 +988,7 @@ export const BASELINE_ONLY_FILES = Object.freeze([
 ])
 
 export const CORE_TESTS = Object.freeze([
+  'scripts/security/faculty-community.test.mjs',
   'scripts/security/admin-mfa-server.test.mjs',
   'scripts/security/teaching-test-recovery.test.mjs',
   'tests/business-combined-analytics.test.mjs',
