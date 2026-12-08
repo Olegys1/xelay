@@ -1,5 +1,6 @@
 import type { IntegrityPolicy, IntegrityReport } from './teachingIntegrity'
 import { supabase } from './supabase'
+import { teachingTestRequest } from './teachingTestRequest'
 import { teachingError } from './teaching'
 import { teachingExamRequest } from './teachingExam'
 import { teachingSebRequest } from './teachingSeb'
@@ -176,6 +177,7 @@ export function teachingTestError(error: unknown): string {
     TEST_CODE_RATE_LIMITED: 'Забагато спроб введення коду. Зачекайте кілька хвилин і спробуйте ще раз.',
     TEST_CODE_UNAVAILABLE: 'Викладач ще не створив код доступу.',
     TEST_ANSWER_LOCKED: 'Час цього запитання завершився або відповідь уже зафіксована.',
+    TEST_REQUEST_TIMEOUT: 'Сервер не відповів вчасно. Відповідь залишилась у локальній копії. Перевірте стан збереження; таймер продовжує відлік.',
     TEST_NAVIGATION_BLOCKED: 'Перехід заборонений правилами цього тесту.',
     TEST_RESULTS_NOT_READY: 'Результати можна підготувати після закриття тесту.',
     TEST_REVIEW_REQUIRED: 'Спочатку підготуйте результати та перевірте відповіді.',
@@ -192,7 +194,11 @@ export function teachingTestError(error: unknown): string {
     || (message.includes('TEACHING_') ? teachingError(error) : 'Не вдалося підтвердити дію. Оновіть дані та перевірте з’єднання.')
 }
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.rpc(name, args)
+  const { data, error } = await teachingTestRequest(signal => {
+    const request = supabase.rpc(name, args)
+    // Local isolated repositories may expose a Promise instead of PostgREST.
+    return typeof request.abortSignal === 'function' ? request.abortSignal(signal) : request
+  })
   if (error?.message?.includes('TEST_EXAM_BROWSER_REQUIRED')) {
     if (name === 'xelay_teaching_test') return teachingExamRequest('detail', { id: args.p_test_id })
     if (name === 'xelay_teaching_test_mutate') return teachingExamRequest(String(args.p_action), args.p_payload as Record<string, unknown>)

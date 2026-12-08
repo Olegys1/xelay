@@ -1,3 +1,4 @@
+import { teachingTestRequest } from '../../src/lib/teachingTestRequest.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -28,7 +29,7 @@ const academicEmailChange = load(await read('src/lib/academicEmailChange.ts'), {
 const groupVisibility = load(await read('src/lib/studyGroupVisibility.ts'), {})
 const homeNavigation = load(await read('src/lib/teachingHomeNavigation.ts'), {})
 const readRepository = load(await read('src/lib/teachingReadRepository.ts'), {})
-const testRepository = load(await read('src/lib/teachingTests.ts'), { './teachingSeb': { teachingSebRequest() { throw Error('Unexpected SEB request') } }, './supabase': { supabase: {} }, './teaching': { teachingError: error => error.message }, './teachingExam': { teachingExamRequest() { throw Error('Unexpected exam request in onboarding test') } } })
+const testRepository = load(await read('src/lib/teachingTests.ts'), { './teachingTestRequest': { teachingTestRequest }, './teachingSeb': { teachingSebRequest() { throw Error('Unexpected SEB request') } }, './supabase': { supabase: {} }, './teaching': { teachingError: error => error.message }, './teachingExam': { teachingExamRequest() { throw Error('Unexpected exam request in onboarding test') } } })
 const courseModuleRepository = load(await read('src/lib/teachingCourseModules.ts'), { './supabase': { supabase: { rpc() { throw Error('Unexpected module transport in onboarding test') } } } })
 const grading = load(await read('src/lib/teachingGrading.ts'), {})
 const semesterJournal = load(await read('src/lib/teachingSemesterJournal.ts'), { './teachingGrading': grading })

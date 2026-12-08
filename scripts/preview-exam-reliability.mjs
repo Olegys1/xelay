@@ -7,7 +7,7 @@ import { publicationRevisionsFixture } from './security/teaching-test-publicatio
 // All identities, questions, attempts and RPCs in this preview are local and synthetic.
 const root = fileURLToPath(new URL('../', import.meta.url))
 const directory = path.join(root, '.exam-reliability-preview.local')
-const port = 3115
+const port = Number(process.env.EXAM_PREVIEW_PORT || 3115)
 await mkdir(directory, { recursive: true })
 const fx = await publicationRevisionsFixture()
 await fx.db.exec(await readFile(path.join(root, 'supabase/migrations/202611140120_teaching_first_exit_submission.sql'), 'utf8'))
@@ -38,6 +38,7 @@ const signatures = {
 }
 const reply = (res, status, data) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(data)) }
 let queue = Promise.resolve()
+let disconnected = false
 function serialized(fn) { const next = queue.then(fn); queue = next.catch(() => {}); return next }
 const virtual = '\0xelay-exam-preview-transport'
 const transport = `const deny=()=>{throw Error('LOCAL_PREVIEW_ONLY')}; export const supabase={rpc:async(name,args={})=>{try{const response=await fetch('/__exam-preview/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:sessionStorage.getItem('xelay-exam-preview-role')||'teacher',name,args})});return await response.json()}catch(error){return {data:null,error:{message:error.message}}}},from:deny,channel:deny,storage:new Proxy({},{get:()=>deny}),auth:new Proxy({},{get:()=>deny})};`
@@ -64,6 +65,12 @@ const server = await createPreviewServer({
     const route=req.url?.split('?')[0];if(!route?.startsWith('/__exam-preview/'))return next()
     if(req.headers.origin&&req.headers.origin!==`http://127.0.0.1:${port}`)return reply(res,403,{error:{message:'PREVIEW_ORIGIN_DENIED'}})
     try{
+      if(route==='/__exam-preview/network'&&req.method==='POST'){
+        let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>100)throw Error('PREVIEW_TOO_LARGE')}
+        disconnected=JSON.parse(raw).offline===true
+        return reply(res,200,{offline:disconnected})
+      }
+      if(route==='/__exam-preview/rpc'&&disconnected){req.socket.destroy();return}
       if(route==='/__exam-preview/config'&&req.method==='GET')return reply(res,200,await serialized(async()=>({detail:await fx.testDetail(ids.owner,publicationId),snapshot:await fx.rpc(ids.owner,'xelay_teaching_course',[ids.course]),teacherId:ids.owner,studentId:ids.studentA,groupId:groups[0],strictId})))
       if(route!=='/__exam-preview/rpc'||req.method!=='POST')return reply(res,404,{error:{message:'PREVIEW_ROUTE_UNKNOWN'}})
       let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>2*1024*1024)throw Error('PREVIEW_TOO_LARGE')}
