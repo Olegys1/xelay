@@ -610,3 +610,24 @@ test('each preparation step opens its three actual questions in the shared works
  assert.equal(quizGroups(h).length,3);assert.deepEqual(h.all(node=>node.props?.['data-quiz-question']).map(node=>node.props['data-quiz-question']),Array.from(original,question=>question.id+'-second'))
  assert.equal(nodes(quizGroups(h)[0]).filter(node=>node.type==='button'&&node.props['aria-pressed']).length,0);assert.equal(calls,0);h.unmount()
 })
+
+
+test('short student test request renders a real interactive quiz', async () => {
+ const requests=[],h=harness({transport:async request=>{requests.push(plain(request));return bundleFor(request)}})
+ await send(h,'Дай тест з економіки')
+ assert.equal(requests[0].mode,'quiz');assert.ok(h.find(node=>node.props?.['data-training-open']==='quiz'))
+ h.unmount()
+})
+test('follow-up waits for the first answer and preserves unsent typing', async () => {
+ const pending=deferred(),requests=[]
+ const h=harness({transport:request=>{requests.push(plain(request));return requests.length===1?pending.promise:Promise.resolve(bundleFor(request))}})
+ await send(h,'Поясни попит');await send(h,'А тепер поясни на прикладі')
+ assert.equal(requests.length,1);assert.match(content(h.tree),/У черзі/)
+ input(h).props.onChange({target:{value:'Ще не відправлено'}});h.render()
+ pending.resolve(bundleFor(requests[0]));await h.settle()
+ assert.equal(requests.length,2);assert.ok(requests[1].conversationRunIds.length>0)
+ assert.equal(input(h).props.value,'Ще не відправлено');h.unmount()
+})
+test('a complaint about a missing test is not a create-test request',()=>{
+ for(const prompt of ['Тест не нужен','Тест пропал','Тест не працює','Як створити тест?']) assert.equal(conversation.inferTutorConversationMode(prompt,0),'chat',prompt)
+})
