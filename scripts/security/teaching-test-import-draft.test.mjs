@@ -15,7 +15,7 @@ function setup(initialQuestions, hasAttempts = false, extraProps = {}, validateQ
   const jsx = (type, props) => ({ type, props })
   const imports = { react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': new Proxy({}, { get: (_, name) => name }),
     '../../lib/teaching': { localDeadline: value => value, kyivDeadline: value => value }, '../../lib/teachingTests': { teachingTestError: error => error.message },
-    '../../lib/studyGroupVisibility': { isStudyGroupListed: () => true }, './TeachingAudienceFields': { TeachingAudienceFields: 'Audience' },
+    '../../lib/studyGroupVisibility': { isStudyGroupListed: () => true }, './TeachingTestStudents': { TeachingTestStudents: 'TestStudents' }, './TeachingAudienceFields': { TeachingAudienceFields: 'Audience' },
     './TeachingGradingRulesEditor': { TeachingWorkTypeField: 'WorkType' }, './TeachingUI': { TeachingButton: 'Button', TeachingField: 'Field', TeachingModal: 'Modal', teachingInput: 'input' },
     './TeachingQuestionEditor': { newTeachingQuestion: () => question('blank', ''), questionValidationMessage: validateQuestion, TeachingQuestionEditor: 'Question', TEST_QUESTION_LABELS: {} },
     './TeachingQuestionBank': { TeachingQuestionBank: 'Bank' }, './TeachingQuestionImportPanel': { TeachingQuestionImportPanel: 'Importer' },

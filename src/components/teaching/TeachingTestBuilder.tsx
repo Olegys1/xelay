@@ -4,6 +4,7 @@ import { kyivDeadline, localDeadline, type TeachingRepository, type TeachingSnap
 import { teachingTestError, type TeachingTest, type TeachingTestDetail, type TeachingTestQuestion, type TeachingTestQuestionKind, type TeachingTestRepository } from '../../lib/teachingTests'
 import { isStudyGroupListed, TEACHING_QA_GROUP_ID, TEACHING_QA_OWNER_ID } from '../../lib/studyGroupVisibility'
 import { TeachingAudienceFields } from './TeachingAudienceFields'
+import { TeachingTestStudents } from './TeachingTestStudents'
 import { TeachingWorkTypeField } from './TeachingGradingRulesEditor'
 import { TeachingSectionHelp, TeachingButton, TeachingField, TeachingModal, teachingInput } from './TeachingUI'
 import { newTeachingQuestion as newQuestion, questionValidationMessage, TeachingQuestionEditor as QuestionEditor } from './TeachingQuestionEditor'
@@ -68,7 +69,7 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
   const qa = test.qa_own_attempt === true
   const needsQaDraft = qa && initial?.qa_own_attempt !== true
   const canConfigureQa = !retakeFrom && userId === TEACHING_QA_OWNER_ID && test.targets.length === 1
-    && test.targets[0].group_id === TEACHING_QA_GROUP_ID && test.targets[0].audience_mode === 'all'
+    && test.targets[0].group_id === TEACHING_QA_GROUP_ID && test.targets[0].audience_mode === 'all' && test.targets[0].student_ids == null
     && (!initial || initial.qa_can_enable === true && initial.status === 'draft' && !initial.has_attempts)
   const variants = test.variants || []
   const activeVariant = variants.find(variant => variant.id === variantId)
@@ -124,6 +125,7 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
       if (!opens || !closes || new Date(closes).getTime() <= new Date(opens).getTime()) throw new Error('Вкажіть початок і завершення доступу до тесту.')
       if (retakeFrom && status === 'published' && new Date(closes).getTime() <= Date.now()) throw new Error('Вкажіть майбутній час завершення перездачі.')
       if (!test.title.trim() || !test.targets.length || !test.questions.length) throw new Error('Додайте назву, отримувачів і хоча б одне запитання.')
+      if (test.targets.some(target => target.student_ids != null && (!target.student_ids.length || target.student_ids.some(id => !snapshot.members.some(member => member.group_id === target.group_id && member.user_id === id))))) throw new Error('Перевірте вибір студентів у кожній групі. Потрібен хоча б один чинний учасник.')
       if (!Number.isFinite(test.max_points) || test.max_points <= 0 || test.max_points > 10000 || Number(test.max_points.toFixed(2)) !== test.max_points) throw new Error('Максимальний результат має бути від 0,01 до 10 000 балів, щонайбільше два знаки після коми.')
       // A disabled bonus is not part of this test. Keep its configured amount
       // in the editor so toggling it back on does not discard the teacher's input.
@@ -203,11 +205,12 @@ export function TeachingTestBuilder({ initial, retakeFrom, snapshot, teachingRep
             {!qa && <TeachingField label="Категорія в журналі"><select className={teachingInput} value={test.category} onChange={event => update({ category: event.target.value })}><option value="">Без категорії</option>{snapshot.course.grading_rules.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></TeachingField>}</div>
           {!qa && <div className="teaching-test-grid"><TeachingField label="Дата роботи в журналі" hint="Окрема дата для колонки цього тесту в журналі балів."><input required type="date" className={teachingInput} value={test.journal_date || localDeadline(test.opens_at).slice(0, 10)} onChange={event => update({ journal_date: event.target.value })} /></TeachingField><TeachingWorkTypeField value={test.work_type || 'Тест'} onChange={work_type => update({ work_type })} /></div>}
         </section>
-        <section data-teaching-guide="test-editor-targets" className="teaching-test-section"><h3>Групи й підгрупи <TeachingSectionHelp topic="test-editor" step="targets" label="Отримувачі тесту" iconOnly /></h3><p>{qa ? 'Автор зможе скласти цей тест у групі «ооо 1».' : 'Тест побачать лише вибрані отримувачі. Кожен студент матиме одну особисту спробу.'}</p>
+        <section data-teaching-guide="test-editor-targets" className="teaching-test-section"><h3>Групи та студенти <TeachingSectionHelp topic="test-editor" step="targets" label="Отримувачі тесту" iconOnly /></h3><p>{qa ? 'Автор зможе скласти цей тест у групі «ооо 1».' : 'Тест побачать лише вибрані отримувачі. Кожен студент матиме одну особисту спробу.'}</p>
           <div className="teaching-test-targets">{groups.map(group => {
             const target = test.targets.find(target => target.group_id === group.group_id)
             return <div className="teaching-test-target" key={group.group_id}><label><input type="checkbox" checked={Boolean(target)} disabled={qa} onChange={event => update({ targets: event.target.checked ? [...test.targets, { group_id: group.group_id, audience_mode: retakeFrom ? 'subgroups' : 'all', subgroup_ids: [] }] : test.targets.filter(target => target.group_id !== group.group_id) })} /><span>{group.group_name}</span></label>
-              {target && !qa && <TeachingAudienceFields repository={teachingRepository} courseId={snapshot.course.id} groupId={group.group_id} allowTeams={false} subgroupsOnly={Boolean(retakeFrom)} value={target} onChange={audience => update({ targets: test.targets.map(target => target.group_id === group.group_id ? { group_id: audience.group_id, audience_mode: audience.audience_mode === 'subgroups' ? 'subgroups' : 'all', subgroup_ids: audience.subgroup_ids || [] } : target) })} />}</div>
+              {target && !qa && <TeachingAudienceFields repository={teachingRepository} courseId={snapshot.course.id} groupId={group.group_id} allowTeams={false} subgroupsOnly={Boolean(retakeFrom)} value={target} onChange={audience => update({ targets: test.targets.map(target => target.group_id === group.group_id ? { ...target, group_id: audience.group_id, audience_mode: audience.audience_mode === 'subgroups' ? 'subgroups' : 'all', subgroup_ids: audience.subgroup_ids || [] } : target) })} />}
+              {target && !qa && <TeachingTestStudents target={target} members={snapshot.members} disabled={busy || test.has_attempts} onChange={student_ids => update({ targets: test.targets.map(item => item.group_id === group.group_id ? { ...item, student_ids } : item) })} />}</div>
           })}</div>
           {(canConfigureQa || qa) && <div className="teaching-note">
             <label className="teaching-check"><input type="checkbox" checked={qa} disabled={!canConfigureQa || initial?.qa_own_attempt === true}
