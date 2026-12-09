@@ -35,7 +35,7 @@ const ACTIVITY_CHOICES: readonly TutorActivityChoice[] = [
   { id: 'explain', menu: false, mode: 'explain', title: 'Пояснення', description: 'Складна тема простими словами', icon: Lightbulb, placeholder: 'Що хочеш зрозуміти?' },
 ]
 type TutorSheet = 'start' | 'actions' | 'formats' | 'sources' | 'history'
-type OutgoingTutorTurn = { request: MaxTutorRequest; status: 'working' | 'failed' | 'stopped'; phases: MaxTutorProgressPhase[]; error?: string }
+type OutgoingTutorTurn = { request: MaxTutorRequest; status: 'queued' | 'working' | 'failed' | 'stopped'; phases: MaxTutorProgressPhase[]; error?: string }
 const phaseLabels: Record<MaxTutorProgressPhase, string> = { sending: 'Надсилаємо повідомлення', preparing: 'Готуємо запит і перевіряємо доступ', generating: 'Xelay Mini готує відповідь', validating: 'Перевіряємо формат відповіді', saving: 'Зберігаємо розмову' }
 const scrollOptions = () => ({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const, block: 'nearest' as const })
 export type MaxTutorCoachAction = { id: string; type: 'assistant' | 'cards' | 'quiz' | 'plan' | 'mistakes' | 'research'; prompt?: string; source?: { title: string; text: string }; runId?: string; planStepId?: string; fresh?: boolean; studyFormat?: TutorStudyFormat; open?: 'start' | 'formats' | 'sources' | 'history' }
@@ -53,6 +53,7 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
   const [startCard, setStartCard] = useState<'quick' | 'exam'>('quick'), [startMode, setStartMode] = useState<'lesson' | 'chat'>('lesson')
   const [loading, setLoading] = useState(false), [readingFiles, setReadingFiles] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('')
   const [outgoing, setOutgoing] = useState<OutgoingTutorTurn[]>([])
+  const queuedRequests = useRef<MaxTutorRequest[]>([])
   const [consent, setConsent] = useState(false), [reuseSources, setReuseSources] = useState(false), [explicitSources, setExplicitSources] = useState<TutorSource[] | null>(null), [completedRuns, setCompletedRuns] = useState<string[]>([])
   const [useMaterials, setUseMaterials] = useState(true)
   const controller = useRef<AbortController | null>(null), fileController = useRef<AbortController | null>(null), sequence = useRef(0), alive = useRef(true), latest = useRef(state), composer = useRef<HTMLTextAreaElement>(null), fileInput = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null), stream = useRef<HTMLDivElement>(null), consentSignature = useRef('')
@@ -100,8 +101,21 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
   const stateChange = useRef(onStateChange), workspaceState = useRef(onWorkspaceState); stateChange.current = onStateChange; workspaceState.current = onWorkspaceState
   useEffect(() => { if (hydrated) { stateChange.current?.(state); workspaceState.current?.(state) } }, [state, hydrated])
   const previousTransport = useRef(transport)
-  useEffect(() => { if (previousTransport.current !== transport) { controller.current?.abort(); controller.current = null; sequence.current++; setLoading(false); setOutgoing(turns => turns.map(turn => turn.status === 'working' ? { ...turn, status: 'stopped' } : turn)); previousTransport.current = transport } }, [transport])
-  useEffect(() => { if (!enabled) { controller.current?.abort(); fileController.current?.abort(); controller.current = null; sequence.current++; setLoading(false); setReadingFiles(false); setOutgoing(turns => turns.map(turn => turn.status === 'working' ? { ...turn, status: 'stopped' } : turn)) } }, [enabled])
+  useLayoutEffect(() => {
+    const root = stream.current?.closest?.('.mta-chat') as HTMLElement | null
+    if (!root || !window.visualViewport) return
+    const viewport = window.visualViewport
+    const fit = () => {
+      if (!root.isConnected || window.innerWidth > 700) { root.style.removeProperty('--mta-chat-height'); return }
+      const top = Math.min(160, Math.max(0, root.getBoundingClientRect().top - viewport.offsetTop))
+      root.style.setProperty('--mta-chat-height', `${Math.max(180, viewport.height - top - 12)}px`)
+    }
+    fit(); viewport.addEventListener('resize', fit); viewport.addEventListener('scroll', fit)
+    window.addEventListener('resize', fit)
+    return () => { viewport.removeEventListener('resize', fit); viewport.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); root.style.removeProperty('--mta-chat-height') }
+  }, [])
+  useEffect(() => { if (previousTransport.current !== transport) { queuedRequests.current = []; controller.current?.abort(); controller.current = null; sequence.current++; setLoading(false); setOutgoing(turns => turns.map(turn => ['working', 'queued'].includes(turn.status) ? { ...turn, status: 'stopped' } : turn)); previousTransport.current = transport } }, [transport])
+  useEffect(() => { if (!enabled) { queuedRequests.current = []; controller.current?.abort(); fileController.current?.abort(); controller.current = null; sequence.current++; setLoading(false); setReadingFiles(false); setOutgoing(turns => turns.map(turn => ['working', 'queued'].includes(turn.status) ? { ...turn, status: 'stopped' } : turn)) } }, [enabled])
   useEffect(() => { if (loading || outgoing.length || thread.length && tutorConversationScrollTarget(activeRun) === 'end') stream.current?.scrollTo({ top: stream.current.scrollHeight, behavior: scrollOptions().behavior }) }, [thread.length, outgoing.length, loading, state.activeRunId, scrollRevision])
   function focusComposer() { composer.current?.focus(); composer.current?.scrollIntoView(scrollOptions()) }
   function updateProgress(runId: string, update: (progress: TutorProgress) => TutorProgress) {
@@ -118,10 +132,11 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
     setExplicitSources(previous => advanceTutorSelectedContext(previous, { type: 'generated' }))
     if (!value.demo && value.bundle.mode !== 'chat') sendMaxTutorCoachEvent(scope, { type: 'ready', runId: value.id, mode: value.bundle.mode })
     commit(current => ({ ...current, runs: [value, ...current.runs.filter(run => run.id !== value.id)].slice(0, 12), activeRunId: value.id }))
-    setPrompt(''); setSelectedFormat(null); setError(''); setNotice(value.demo ? 'Це окремий підготовлений приклад. Жодного запиту до моделі не було.' : '')
+    setError(''); setNotice(value.demo ? 'Це окремий підготовлений приклад. Жодного запиту до моделі не було.' : '')
   }
   async function generate() {
-    if (!alive.current || !enabled || !transport || loading || readingFiles || controller.current) return
+    if (!alive.current || !enabled || !transport || readingFiles) return
+    if (queuedRequests.current.length >= 5) { setError('У черзі вже п’ять повідомлень. Дочекайся відповіді.'); return }
     const mode = format?.mode || (isTutorSocialPrompt({ mode: 'chat', prompt }) ? 'chat' : inferTutorConversationMode(prompt, currentSources.length)), social = isTutorSocialPrompt({ mode, prompt })
     if (planId !== 'max' && !['chat', 'explain', 'quiz', 'cards'].includes(mode)) { setError('Плани з тестами для кожного кроку та розширені заняття доступні у Максі. У Плюсі можна спілкуватися, створювати тести й картки.'); return }
     if (!social && currentSources.length && (!consent || consentSignature.current !== sourceSignature)) { setError('Дозволь використати обрані матеріали. Повідомлення й обмежений контекст цієї розмови також передаються моделі.'); openSheet('sources', attachButton.current); return }
@@ -132,11 +147,13 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
       request = validateTutorRequest({ requestId: uid(), mode, prompt, sources, ...(conversationRunIds.length ? { conversationRunIds } : {}), ...(format?.studyFormat ? { studyFormat: format.studyFormat } : {}) })
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Перевір повідомлення й обрані матеріали.'); return }
     // The submitted turn exists before the network request, independently of the composer.
-    setOutgoing(turns => [...turns, { request, status: 'working' as const, phases: ['sending' as const] }].slice(-12)); setPrompt(''); setSelectedFormat(null)
-    await executeRequest(request)
+    setOutgoing(turns => [...turns, { request, status: controller.current ? 'queued' as const : 'working' as const, phases: ['sending' as const] }].slice(-12)); setPrompt(''); setSelectedFormat(null)
+    if (controller.current) queuedRequests.current.push(request)
+    else await executeRequest(request)
   }
   async function executeRequest(request: MaxTutorRequest) {
-    if (!alive.current || !enabled || !transport || loading || controller.current) return
+    if (!alive.current || !enabled || !transport || controller.current) return
+    let completed = false
     const current = ++sequence.current, abort = new AbortController(); controller.current = abort; setLoading(true); setError(''); setNotice('')
     setOutgoing(turns => turns.map(turn => turn.request.requestId === request.requestId ? { ...turn, status: 'working', phases: ['sending'], error: undefined } : turn))
     const timeout = setTimeout(() => abort.abort(), productionMode ? 65000 : 45000)
@@ -145,11 +162,26 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
       if (abort.signal.aborted || current !== sequence.current || !alive.current) return
       const saved = resolveGeneratedRun?.(request)
       addRun(saved && saved.id === request.requestId && JSON.stringify(saved.bundle) === JSON.stringify(bundle) ? saved : { id: request.requestId, createdAt: new Date().toISOString(), demo: false, request, bundle, progress: emptyTutorProgress(bundle) })
+      completed = true
       setOutgoing(turns => turns.filter(turn => turn.request.requestId !== request.requestId))
     } catch (failure) { if (current === sequence.current && alive.current) setOutgoing(turns => turns.map(turn => turn.request.requestId === request.requestId ? { ...turn, status: abort.signal.aborted ? 'stopped' : 'failed', error: abort.signal.aborted ? 'Очікування зупинено. Повідомлення залишилося в розмові.' : failure instanceof Error && (failure.name === 'MaxTutorLocalClientError' || failure.name === 'MaxTutorProductionError') ? failure.message : 'Відповідь не надійшла. Можна повторити цей самий запит.' } : turn)) }
-    finally { clearTimeout(timeout); if (current === sequence.current && alive.current) { setLoading(false); controller.current = null } }
+    finally { clearTimeout(timeout); if (current === sequence.current && alive.current) {
+      setLoading(false); controller.current = null
+      if (completed) {
+        const next = queuedRequests.current.shift()
+        if (next) {
+          // Resolve conversation references only after the preceding answer is saved.
+          const request = { ...next, conversationRunIds: tutorConversationRunIds(latest.current) }
+          setOutgoing(turns => turns.map(turn => turn.request.requestId === request.requestId ? { ...turn, request } : turn))
+          void executeRequest(request)
+        }
+      } else {
+        queuedRequests.current = []
+        setOutgoing(turns => turns.map(turn => turn.status === 'queued' ? { ...turn, status: 'stopped', error: 'Чергу призупинено. Повідомлення не надсилалося; можна повторити його вручну.' } : turn))
+      }
+    } }
   }
-  function cancel() { controller.current?.abort(); controller.current = null; sequence.current++; setLoading(false); setOutgoing(turns => turns.map(turn => turn.status === 'working' ? { ...turn, status: 'stopped', error: 'Очікування зупинено. Повідомлення залишилося в розмові.' } : turn)) }
+  function cancel() { queuedRequests.current = []; controller.current?.abort(); controller.current = null; sequence.current++; setLoading(false); setOutgoing(turns => turns.map(turn => ['working', 'queued'].includes(turn.status) ? { ...turn, status: 'stopped', error: 'Очікування зупинено. Повідомлення залишилося в розмові.' } : turn)) }
   function editOutgoing(turn: OutgoingTutorTurn) { if (loading) return; setPrompt(turn.request.prompt); setSelectedFormat(ACTIVITY_CHOICES.find(choice => choice.mode === turn.request.mode && choice.studyFormat === turn.request.studyFormat)?.id || null); setOutgoing(turns => turns.filter(value => value.request.requestId !== turn.request.requestId)); focusComposer() }
   function followUp(run: TutorRun, next: TutorMode) {
     if (loading || !enabled) return
@@ -261,7 +293,7 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
         {thread.map(run => <TutorRunMessage key={run.id} run={run} active={run.id === state.activeRunId} scrollRevision={scrollRevision} enabled={enabled} loading={loading} completed={completedRuns.includes(run.id)} productionMode={productionMode} ownerKey={boundary.runtimeKey} saveState={saveState} planStepId={coachAction?.runId === run.id ? coachAction.planStepId : undefined} planSelectionRevision={coachAction?.runId === run.id ? coachAction.id : undefined} onProgress={update => updateProgress(run.id, update)} onFinish={() => finishQuiz(run.id)} onReview={() => setCompletedRuns(ids => ids.filter(id => id !== run.id))} onFollowUp={next => followUp(run, next)} />)}
         {outgoing.map(turn => <article key={turn.request.requestId} className="mta-chat-turn mta-outgoing-turn" data-tutor-request={turn.request.requestId}>
           <div className="mta-user-message"><span>Ти</span><p>{turn.request.prompt}</p><small>{turn.request.sources.length ? <><FileText size={12}/>{turn.request.sources.length} матеріали до цього повідомлення</> : turn.request.mode === 'chat' ? 'Розмова' : 'За темою · без вкладень'}</small></div>
-          {turn.status === 'working' ? <div className="mta-chat-thinking mta-request-progress" role="status" aria-label="Хід роботи помічника"><span className="mta-chat-mark mta-mini-working"><XelayMini size={42} animated thinking/></span><div><strong>{phaseLabels[turn.phases[turn.phases.length - 1]]}</strong><ol>{turn.phases.map((phase, index) => <li key={phase} className={index === turn.phases.length - 1 ? 'is-current' : 'is-done'}>{index === turn.phases.length - 1 ? <Loader2 size={12}/> : <Check size={12}/>}<span>{phaseLabels[phase]}</span></li>)}</ol></div></div> : <div className="mta-outgoing-recovery" role="status"><p>{turn.error || 'Очікування відповіді зупинено.'}</p><div><button type="button" disabled={!enabled || !transport || loading} onClick={() => void executeRequest(turn.request)}><RotateCcw size={14}/>Повторити запит</button><button type="button" disabled={loading} onClick={() => editOutgoing(turn)}><PenLine size={14}/>Редагувати повідомлення</button></div></div>}
+          {turn.status === 'queued' ? <p className="mta-queued-message" role="status">У черзі. Врахую після поточної відповіді.</p> : turn.status === 'working' ? <div className="mta-chat-thinking mta-request-progress" role="status" aria-label="Хід роботи помічника"><span className="mta-chat-mark mta-mini-working"><XelayMini size={42} animated thinking/></span><div><strong>{phaseLabels[turn.phases[turn.phases.length - 1]]}</strong><ol>{turn.phases.map((phase, index) => <li key={phase} className={index === turn.phases.length - 1 ? 'is-current' : 'is-done'}>{index === turn.phases.length - 1 ? <Loader2 size={12}/> : <Check size={12}/>}<span>{phaseLabels[phase]}</span></li>)}</ol></div></div> : <div className="mta-outgoing-recovery" role="status"><p>{turn.error || 'Очікування відповіді зупинено.'}</p><div><button type="button" disabled={!enabled || !transport || loading} onClick={() => void executeRequest(turn.request)}><RotateCcw size={14}/>Повторити запит</button><button type="button" disabled={loading} onClick={() => editOutgoing(turn)}><PenLine size={14}/>Редагувати повідомлення</button></div></div>}
         </article>)}
         <div ref={end} />
       </div>
@@ -269,11 +301,11 @@ function ScopedMaxTutorAssistant({ planId, enabled, transport, capturedSources, 
         {(error || notice) && <div className={`mta-notice ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}><span>{error || notice}</span><button type="button" aria-label="Закрити повідомлення помічника" onClick={() => { setError(''); setNotice('') }}><X size={14} /></button></div>}
         <div className="mta-composer mta-chat-composer">
           {(format || availableSources.length > 0) && <div className="mta-composer-chips">{format && <button type="button" className="mta-format-chip" aria-label={`Прибрати формат ${format.title}`} disabled={loading} onClick={() => setSelectedFormat(null)}><format.icon size={13} />{format.title}<X size={12} /></button>}{currentSources.length > 0 && <button type="button" className={`mta-material-chip ${consent ? '' : 'needs-consent'}`} disabled={loading} onClick={() => openSheet('sources', attachButton.current)}><FileText size={13} />Матеріали: {currentSources.length}{!consent && <i aria-label="Потрібна згода" />}</button>}{currentSources.length > 0 && <button type="button" aria-label="Не використовувати матеріали в повідомленні" title="Спілкуватися без матеріалів, зберігши їх чернетку" disabled={loading} onClick={() => setUseMaterials(false)}><X size={13}/></button>}{!useMaterials && availableSources.length > 0 && <button type="button" disabled={loading} onClick={() => { setUseMaterials(true); openSheet('sources', attachButton.current) }}><FileText size={13}/>Додати мої матеріали</button>}</div>}
-          <textarea ref={composer} aria-label="Повідомлення навчальному помічнику" value={prompt} maxLength={2400} disabled={!enabled || loading} rows={2} onKeyDown={keyDown} onChange={event => setPrompt(event.target.value)} placeholder={format?.placeholder || (thread.length ? 'Запитай далі…' : 'Напиши запитання…')} />
-          <div className="mta-chat-composer-actions"><button ref={attachButton} type="button" className={`mta-attach ${sheet ? 'active' : ''}`} aria-label="Додати матеріали до розмови" aria-expanded={sheet !== null} disabled={loading || !enabled} title="Додати матеріал або створити тренування" onClick={() => openSheet('actions', attachButton.current)}><Plus size={20} /></button><MaxTutorVoiceControls ownerKey={boundary.runtimeKey} variant="composer" disabled={!enabled || loading} text={activeRun ? [activeRun.bundle.introduction, ...activeRun.bundle.steps.map(step => `${step.title}. ${step.body}`)].join('\n\n') : ''} onDictation={transcript => { if (alive.current && enabled && !loading) { setPrompt(value => [value.trim(), transcript].filter(Boolean).join(' ' ).slice(0, 2400)); focusComposer() } }} /><span className="mta-composer-spacer" />{readingFiles && <span className="mta-reading-label" role="status"><Loader2 size={14} />Читаємо файл…</span>}{loading ? <button type="button" className="mta-send" aria-label="Зупинити відповідь помічника" onClick={cancel}><Square size={15} /></button> : <button type="button" className="mta-send" aria-label="Надіслати повідомлення" disabled={!enabled || !transport || !prompt.trim() || readingFiles} onClick={() => void generate()}><Send size={18} /></button>}</div>
+          <textarea ref={composer} aria-label="Повідомлення навчальному помічнику" value={prompt} maxLength={2400} disabled={!enabled} rows={2} onKeyDown={keyDown} onChange={event => setPrompt(event.target.value)} placeholder={format?.placeholder || (thread.length ? 'Запитай далі…' : 'Напиши запитання…')} />
+          <div className="mta-chat-composer-actions"><button ref={attachButton} type="button" className={`mta-attach ${sheet ? 'active' : ''}`} aria-label="Додати матеріали до розмови" aria-expanded={sheet !== null} disabled={loading || !enabled} title="Додати матеріал або створити тренування" onClick={() => openSheet('actions', attachButton.current)}><Plus size={20} /></button><MaxTutorVoiceControls ownerKey={boundary.runtimeKey} variant="composer" disabled={!enabled || loading} text={activeRun ? [activeRun.bundle.introduction, ...activeRun.bundle.steps.map(step => `${step.title}. ${step.body}`)].join('\n\n') : ''} onDictation={transcript => { if (alive.current && enabled && !loading) { setPrompt(value => [value.trim(), transcript].filter(Boolean).join(' ' ).slice(0, 2400)); focusComposer() } }} /><span className="mta-composer-spacer" />{readingFiles && <span className="mta-reading-label" role="status"><Loader2 size={14} />Читаємо файл…</span>}{loading && <button type="button" className="mta-send" aria-label="Зупинити відповідь помічника" onClick={cancel}><Square size={15} /></button>}<button type="button" className="mta-send" aria-label="Надіслати повідомлення" disabled={!enabled || !transport || !prompt.trim() || readingFiles} onClick={() => void generate()}><Send size={18} /></button></div>
         </div>
         <input ref={fileInput} type="file" accept=".txt,.md,.doc,.docx,.pdf,text/plain,text/markdown,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" multiple hidden onChange={event => void attachFiles(event)} />
-        <p className="mta-chat-disclaimer">Розмова, ім’я та обмежений навчальний контекст передаються OpenAI. Матеріали надсилаємо лише з твоєї згоди. Перевіряй важливе.</p>
+        <details className="mta-chat-disclaimer"><summary>Приватність розмови · OpenAI</summary><p>Розмова, ім’я та обмежений навчальний контекст передаються OpenAI. Матеріали надсилаємо лише з твоєї згоди. Перевіряй важливе.</p></details>
       </div>
     </div></div>
     {sheet && <dialog ref={dialog} className={`mta-action-dialog mta-sheet-${sheet} ${sheetClosing ? 'is-closing' : ''}`} aria-label={sheet === 'start' ? 'Почати навчання з Xelay Mini' : sheet === 'history' ? 'Історія моїх розмов' : sheet === 'sources' ? 'Матеріали для цієї розмови' : sheet === 'formats' ? 'Створити навчальний матеріал' : 'Можливості помічника'} tabIndex={-1} onKeyDown={trapSheetFocus} onCancel={event => { event.preventDefault(); closeSheet() }} onClick={event => { if (event.target === event.currentTarget) closeSheet() }}>

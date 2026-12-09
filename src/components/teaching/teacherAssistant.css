@@ -162,3 +162,5 @@
 .tla-mini-welcome{display:grid;place-items:center;min-height:176px;margin:0 auto 14px}
 .tla .tla-mini-avatar{width:34px;min-width:34px;height:46px;border:0;background:transparent;border-radius:0}
 .tla-topbar-title>.xelay-mini{margin:-8px 0}
+
+.tla.tla-studio{height:var(--tla-height,100dvh);top:var(--tla-top,0px);bottom:auto}.tla-scroll,.tla-sidebar{overscroll-behavior:contain}.tla-main{min-height:0;min-width:0}@media(max-width:700px){.tla-studio .tla-composer>textarea{font-size:16px;max-height:100px}.tla-compose-area{padding-bottom:max(8px,env(safe-area-inset-bottom))}.tla-studio .tla-source[open]>div{max-height:30dvh;overflow:auto;overscroll-behavior:contain}.tla-studio .tla-consent{font-size:11px}}

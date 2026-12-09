@@ -142,3 +142,15 @@ test('failed chat restores unsent text, preserves request identity on retry, and
   assert.match(text(restored.tree), /Not an official grade/)
   assert.equal(restored.generations.length, 0)
 })
+
+test('teacher follow-ups queue behind the current answer and reference its saved draft', async()=>{
+ let resolveFirst;const pending=new Promise(resolve=>{resolveFirst=resolve});let count=0
+ const h=harness({generate:request=>++count===1?pending:Promise.resolve(draft(request))})
+ await h.settle();h.change(h.prompt(),'Поясни попит');h.check('Дозволяю передати');const first=h.submit();await h.settle()
+ h.change(h.prompt(),'Наведи приклад');await h.submit();await h.settle()
+ assert.equal(h.generations.length,1);assert.match(text(h.tree),/У черзі/)
+ h.change(h.prompt(),'Незавершена думка')
+ resolveFirst(draft(h.generations[0]));await first;await h.settle()
+ assert.equal(h.generations.length,2);assert.equal(h.generations[1].parentId,h.generations[0].requestId)
+ assert.equal(h.prompt().props.value,'Незавершена думка')
+})

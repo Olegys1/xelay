@@ -24,6 +24,11 @@ export function tutorConversationRunIds(state: TutorState): string[] {
 export function inferTutorConversationMode(prompt: string, sourceCount: number): TutorMode {
   const text = prompt.trim().slice(0, 2400).replace(/\s+/g, ' ')
   const opening = text.replace(/^(?:будь ласка|пожалуйста|please)[,\s]+/iu, '')
+  // Short mobile requests and follow-ups are still explicit artifact requests.
+  // Do not reinterpret questions about a test or a negated request as creation.
+  if (!/^(?:як|как|що|что|why|how|what)\b/iu.test(opening) && !/(?:не\s+(?:треба|потріб|нужно|делай|створ|зроб|создав|роби)|без\s+тест)/iu.test(opening)
+    && !/(?:не\s+(?:нужен|потрібен)|(?:тест|quiz)\s+(?:не|неправиль|складн|сложн|зник|пропал|готов|готовий|не працює))/iu.test(opening)
+    && /^(?:(?:а\s+)?(?:тепер|теперь|тоді|тогда)\s+)?(?:(?:дай|давай|хочу|потрібен|нужен|можна|можно)\s+)?(?:(?:мені|мне|ще|ещё|еще|новий|новый|короткий|тренувальний|практичний|наступний)\s+)*(?:тест|quiz)(?:\s|[!?.,:]|$)/iu.test(opening)) return 'quiz'
   // A question about creating a test is not permission to create one.
   if (/^(?:(?:чи\s+)?(?:можеш|можете|можешь|можна|можно|can you|could you)\s+(?:(?:мені|мне|будь ласка|пожалуйста)\s+)?)?(?:поясни(?:ти|ть|те)?|поясніть|объясни(?:ть|те)?|розкажи|розкажіть|расскажи|расскажите|explain|tell me|що таке|что такое|як |как |why |how |what is )/iu.test(opening)) return sourceCount > 0 ? 'explain' : 'chat'
   const parts = text.split(/[.!?\n]+/).filter(part => !/(?:не\s+(?:треба|потріб|нужно|делай|створ|зроб|создав|роби)|без\s+(?:тест|карт|план)|do not|don't)/iu.test(part))
