@@ -135,6 +135,8 @@ test('actual offline homework card displays the preserved deadline using Kyiv ti
     if (name === 'react/jsx-runtime') return { jsx, jsxs }
     if (name === 'lucide-react') return new Proxy({}, { get: () => () => React.createElement('svg') })
     if (name === '../lib/offlineStudy') return {}
+    if (name === './OfflineMaterials') return { OfflineMaterials: () => null }
+    if (name === './OfflineStudyNotebook') return { OfflineStudyNotebook: () => null }
     throw Error('Unexpected import ' + name)
   } })
   const html = renderToStaticMarkup(React.createElement(module.exports.testHomeworkCard, { item: snapshot().homework[0] }))
