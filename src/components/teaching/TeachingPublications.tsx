@@ -1,3 +1,5 @@
+import { OfflineMaterialSave } from '../OfflineMaterialSave'
+import { downloadOfflineTeachingFile, offlineFileSupported } from '../../lib/offlineMaterialDownload'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Copy, Download, ExternalLink, Eye, FileText, Info, Loader2, Pencil, Plus, Send, Trash2, UsersRound, X } from 'lucide-react'
 import { teachingDate, teachingError, kyivDeadline, localDeadline, TEACHING_FILE_ACCEPT, validateTeachingFile, validateTeachingPublicationLinks, type TeachingFile, type TeachingPublication, type TeachingRepository, type TeachingSnapshot } from '../../lib/teaching'
@@ -57,9 +59,10 @@ export function TeachingResources({ publication, repository, kind = 'assignment'
     return valid ? <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="teaching-resource"><ExternalLink size={14} className="shrink-0" /><span className="min-w-0 break-words">{linkTitles[index] || `Посилання ${index + 1}`}</span></a> : null
   })}{publication.attachments.map(file => {
     const canPreview = kind === 'material' && canPreviewTeachingMaterial(file)
-    return <div key={file.storage_path} className="flex max-w-full items-center gap-1">
+    return <div key={file.storage_path} className="flex max-w-full flex-wrap items-center gap-1">
       {canPreview && <button type="button" className="teaching-resource" disabled={Boolean(busy)} onClick={() => { setError(''); setViewing(file) }} aria-label={`Переглянути ${file.name}`}><Eye size={14} className="shrink-0" /><span className="min-w-0 truncate">{file.name}</span><span className="shrink-0 text-primary">Переглянути</span></button>}
       {!restricted && <button type="button" className="teaching-resource" disabled={Boolean(busy)} onClick={() => void download(file)} aria-label={`Завантажити ${file.name}`}><Download size={14} className="shrink-0" /><span className={canPreview ? 'sr-only' : 'truncate'}>{busy === file.storage_path ? 'Відкриваємо…' : file.name}</span></button>}
+      {kind === 'material' && !restricted && offlineFileSupported(file.mime_type, file.size) && ('group_id' in publication || publication.targets.length === 1) && <OfflineMaterialSave groupId={String('group_id' in publication ? publication.group_id : publication.targets[0].group_id)} id={publication.id + ':' + file.storage_path} name={file.name} expiresAt={'access_until' in publication ? String(publication.access_until || '') || null : null} load={signal => downloadOfflineTeachingFile(repository, publication, file, signal)} />}
       {restricted && !canPreview && <span className="teaching-resource"><FileText size={14} className="shrink-0" /><span className="min-w-0 break-words">{file.name} · для перегляду потрібна PDF-версія</span></span>}
     </div>
   })}</div>}{error && <p role="alert" className="teaching-error mt-3">{error}</p>}{viewing && <Suspense fallback={<TeachingModal title="Відкриваємо матеріал" onClose={() => setViewing(null)}><p role="status" className="flex items-center gap-2 text-sm"><Loader2 size={16} className="animate-spin" />Завантажуємо переглядач…</p></TeachingModal>}><TeachingMaterialViewer publication={publication} repository={repository} file={viewing} onClose={() => setViewing(null)} /></Suspense>}</>

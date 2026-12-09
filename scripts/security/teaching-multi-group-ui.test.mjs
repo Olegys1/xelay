@@ -74,6 +74,7 @@ function fixture(overrides = {}, component = 'PublicationEditor') {
   const multiDrafts = load(awaitedMultiSource, {}, { window })
   const timing = load(timingSource, { react, 'react/jsx-runtime': jsx, 'lucide-react': icons, '../../lib/teaching': teaching, './TeachingUI': ui })
   const imports = { react, 'react/jsx-runtime': jsx, 'lucide-react': icons, '../../lib/teaching': teaching, '../../lib/resourceLinkLabels': labels,
+    '../OfflineMaterialSave': { OfflineMaterialSave: 'OfflineMaterialSave' }, '../../lib/offlineMaterialDownload': { offlineFileSupported: () => false },
     './useTeachingFileLimit': load(fileLimitHookSource, { react, '../../lib/teachingFileLimits': fileLimits }),
     '../../lib/teachingFileLimits': fileLimits,
     '../../lib/legal': legal, '../../lib/teachingPublicationDraft': drafts, '../../lib/teachingGroupDirectory': directory,

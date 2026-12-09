@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Download, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 import { OfflineStudyReader } from './OfflineStudyReader'
-import { establishOfflineOwner, getOfflineOwner, listOfflineGroups, saveOfflineGroupSnapshot, type OfflineGroupSnapshotInput } from '../lib/offlineStudy'
+import { offlineGroupFiles, establishOfflineOwner, getOfflineOwner, listOfflineGroups, saveOfflineGroupSnapshot, type OfflineGroupSnapshotInput } from '../lib/offlineStudy'
 import { getOfflineShellStatus, prepareOfflineShellPreview, subscribeOfflineShell } from '../lib/offlineShell'
 
 const DEMO_OWNER = 'a7000000-0000-4000-8000-000000000001'
@@ -57,6 +57,7 @@ export function OfflineStudyPreview() {
         if (!navigator.onLine) throw new Error('Спочатку відкрийте приклад з інтернетом, щоб зберегти вигадані дані.')
         await saveOfflineGroupSnapshot(owner.id, example(), owner.sessionId)
       }
+      if (!(await offlineGroupFiles(owner, DEMO_GROUP)).length) await offlineGroupFiles(owner, DEMO_GROUP, { save: { id: 'demo-notes', name: 'Попит і пропозиція.txt', blob: new Blob(['Демонстраційний конспект.\nПопит показує, скільки товару покупці готові придбати.\nПропозиція показує, скільки товару готові продати.\nРівновага виникає за однакової величини попиту і пропозиції.'], { type: 'text/plain' }), savedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 14 * 86400000).toISOString() } })
       sessionStorage.setItem('xelay-offline-local-preview', '1')
       if (alive) setReady(true)
     }

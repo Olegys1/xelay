@@ -71,6 +71,7 @@ function fixture(component = 'PublicationEditor', overrides = {}) {
   const icons = Object.fromEntries(['Copy', 'Download', 'ExternalLink', 'FileText', 'Info', 'Loader2', 'Pencil', 'Plus', 'Send', 'Trash2', 'UsersRound', 'X'].map(name => [name, name]))
   const timing = load(timingSource, { react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }, 'lucide-react': icons, '../../lib/teaching': teaching, './TeachingUI': ui })
   const api = load(source + '\nexport { PublicationEditor, AssignmentCopyEditor };', {
+    '../OfflineMaterialSave': { OfflineMaterialSave: 'OfflineMaterialSave' }, '../../lib/offlineMaterialDownload': { offlineFileSupported: () => false },
     './useTeachingFileLimit': load(fileLimitHookSource, { react: hooks, '../../lib/teachingFileLimits': fileLimits }),
     '../../lib/teachingFileLimits': fileLimits,
     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
