@@ -7,6 +7,7 @@ import { audienceFixture } from './security/teaching-audience-fixture.mjs'
 import { notificationCenterFixture } from './security/notification-center-fixture.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const selectedStudents = process.argv.includes('--selected-students')
 const personalRetakes = process.argv.includes('--personal-retakes')
 const importVariants = process.argv.includes('--import-variants') || personalRetakes
 const assessment = process.argv.includes('--assessment') || importVariants
@@ -47,6 +48,7 @@ for (const migration of ['202611030104_academic_notification_priority.sql', '202
     await fixture.db.exec(await readFile(path.join(root, 'supabase/migrations', migration), 'utf8'))
   }
 }
+if(selectedStudents) await fixture.db.exec(await readFile(path.join(root,'supabase/migrations/20261209170000_teaching_test_selected_students.sql'),'utf8'))
 const { db, ids, groups } = fixture
 const roles = { teacher: ids.owner, student: ids.studentA, head: ids.headA, other: ids.studentB }
 const names = { teacher: 'Олена Прикладенко', student: 'Марія Прикладенко', head: 'Андрій Прикладенко', other: 'Данило Прикладенко' }

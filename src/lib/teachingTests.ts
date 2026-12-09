@@ -57,7 +57,7 @@ export type TeachingTestRepublishResult = {
   new_grade_columns: number; same_grade_scale: boolean
   skipped_ineligible?: number
 }
-export type TeachingTestTarget = { group_id: string; audience_mode: 'all' | 'subgroups'; subgroup_ids: string[] }
+export type TeachingTestTarget = { group_id: string; audience_mode: 'all' | 'subgroups'; subgroup_ids: string[]; student_ids?: string[] | null }
 export type TeachingTest = {
   integrity?: IntegrityPolicy
   id: string; course_id: string; course_title?: string; title: string; description: string; status: 'draft' | 'published' | 'closed'
@@ -160,6 +160,8 @@ export function teachingTestError(error: unknown): string {
     TEST_RETAKE_PENDING: 'Для студента вже є незавершений дозвіл на повторну спробу. Оновіть спроби й дозволи.',
     TEST_RETAKE_IMMUTABLE: 'Це особиста повторна спроба. Її запитання й умови зафіксовані, а опублікований результат збережений в історії.',
     TEST_RETAKE_PENDING_GRADE: 'У початковій клітинці журналу є неопубліковані зміни. Спочатку завершіть їх у журналі, потім оновіть перевірку повторної спроби.',
+    TEST_STUDENTS_INVALID: 'Оберіть чинних учасників вибраної групи або підгрупи. Список студентів не може бути порожнім.',
+    TEST_HAS_ATTEMPTS: 'Студенти вже почали тест. Змінювати його одержувачів зараз не можна.',
     TEST_FORBIDDEN: 'Цей тест або дія недоступні вашому акаунту.',
     TEST_NOT_ADMITTED: 'Викладач поки не допустив вас до цього тесту. Зверніться до викладача.',
     TEST_INVALID_INPUT: 'Перевірте запитання, відповіді, бали, час і отримувачів.',
