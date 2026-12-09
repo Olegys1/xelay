@@ -244,6 +244,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   const fullscreenRequest = useRef<HTMLElement | null>(null)
   const fullscreenActive = useRef(false), onFullscreenExit = useRef<() => void>(() => {})
   const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  const [fullscreenRecovery, setFullscreenRecovery] = useState(false)
   const leaveFullscreen = useCallback(() => {
     const target = fullscreenRequest.current
     fullscreenRequest.current = null
@@ -255,6 +256,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
       const left = fullscreenActive.current && !active && fullscreenRequest.current
       fullscreenActive.current = active
       setNativeFullscreen(active)
+      if (active) setFullscreenRecovery(false)
       if (left) onFullscreenExit.current()
     }
     document.addEventListener('fullscreenchange', changed)
@@ -392,22 +394,10 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   }
   const requestClose = () => { void requestLeave().then(allowed => { if (allowed) closeOnce() }) }
   onFullscreenExit.current = () => {
-    // Escape has already left native fullscreen. A confirmation here would
-    // permit continuing outside it, so use the same durable submission as a
-    // hidden tab. Programmatic exit after submission/unmount is disarmed.
-    if (guardScope) void tabGuard.requestExit()
-    else if (starting.current && test?.restrict_tab_switch) {
-      exitedDuringStart.current = true
-      try { if (startExitKey) localStorage.setItem(startExitKey, '1') } catch { /* retain in memory */ }
-    }
+    // Fullscreen loss alone cannot distinguish Escape from a browser failure.
+    // Hide the questions until restored, without submitting or pausing time.
+    if (guardScope || starting.current && test?.restrict_tab_switch) setFullscreenRecovery(true)
   }
-  useEffect(() => {
-    const hidden = () => { if (starting.current && document.visibilityState === 'hidden') onFullscreenExit.current() }
-    const departed = () => { if (starting.current) onFullscreenExit.current() }
-    document.addEventListener('visibilitychange', hidden)
-    window.addEventListener('pagehide', departed)
-    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', departed) }
-  }, [])
   const answeredCount = attempt ? Object.values(attempt.answers).filter(hasAnswer).length : 0
   useEffect(() => {
     if (!attempt || terminal || totalLeft === null || totalLeft > 0) return
@@ -467,6 +457,16 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
         } catch (failure) {
           if (alive.current && !pending.current) pending.current = next
           if (alive.current) { setError(teachingTestError(failure)); setSaveState('failed') }
+          const answerLocked = String((failure as { message?: string })?.message || failure).includes('TEST_ANSWER_LOCKED')
+          // Keep the outbox copy, but never automatically resubmit a rejected
+          // answer every 20 seconds or hold navigation behind that same write.
+          if (answerLocked && pending.current?.questionId === next.questionId) pending.current = null
+          // A timeout can have committed, and a locked question can have
+          // expired while the request travelled. Reconcile before another save.
+          try {
+            const latest = await repository.detail(testId)
+            if (alive.current) receive(latest)
+          } catch { /* retain the durable answer copy for recovery */ }
           return false
         } finally { if (inFlightAnswer.current === sent) inFlightAnswer.current = null }
       }
@@ -552,7 +552,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
     } finally { actionLock.current = false }
   }
   function choose(value: Answer) {
-    if (!attempt || !question || locked || totalLeft === 0 || actionLock.current || exitedDuringStart.current || tabGuard.hasPending() || terminal) return
+    if (!attempt || !question || fullscreenRecovery || locked || totalLeft === 0 || actionLock.current || exitedDuringStart.current || tabGuard.hasPending() || terminal) return
     setAnswer(value); setConfirmFinish(false)
     const sent = inFlightAnswer.current
     const baseVersion = sent && sent.version === attempt.version ? sent.version + (sent.changes ? 1 : 0) : attempt.version
@@ -573,6 +573,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   }
   function restoreCopy(draft: TeachingTestAnswerDraft) { if (canRestoreCopy(draft)) choose(draft.answer) }
   async function action(name: 'start' | 'navigate' | 'finish', index?: number) {
+    if (fullscreenRecovery && name !== 'start') return
     if (actionLock.current || tabGuard.hasPending()) return
     actionLock.current = true; setActionBusy(true); setError('')
     starting.current = name === 'start'
@@ -615,7 +616,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
   return <TeachingModal wide viewport={inProgress} title={practice ? `Пробне проходження · ${test?.title || 'Тест'}` : qa ? `Тестова спроба · ${test?.title || 'Тест'}` : test?.title || 'Тест'} description={test?.course_title} onClose={requestClose} busy={actionBusy || saveState === 'saving' && !guardScope}>
     <TeachingTestExitGuard active={Boolean(guardScope)} requestLeave={() => requestLeave()} />
     {confirmLeave && <TeachingModal title="Якщо вийду, роботу буде здано" onClose={stayInTest} busy={leaving || Boolean(leaveRequest.current?.confirmed)}>
-      <p className="teaching-note">Викладач увімкнув контроль виходу. Перехід в іншу вкладку чи застосунок, згортання браузера або вихід із повного екрана через Escape автоматично здасть роботу вже з першого виходу. Таймер продовжує відлік.</p>
+      <p className="teaching-note">Викладач увімкнув контроль виходу. Перехід в іншу вкладку чи застосунок, тривале згортання браузера автоматично здасть роботу. Якщо зникне лише повний екран, поверніться до нього кнопкою в тесті. Таймер продовжує відлік.</p>
       <p className="teaching-note">Перед виходом надішлемо останню відповідь і дочекаємося підтвердження здачі. Відповіді приймаються лише до завершення їхнього часу. Після здачі повернутися до редагування цієї спроби вже не вийде.</p>
       {leaveRequest.current?.confirmed && (error
         ? <div role="alert" className="teaching-error"><p>{error}</p><p>Сервер ще не підтвердив здачу. Збережені відповіді залишаються у спробі. {exitNeedsAttention ? 'Автоматичні повтори призупинено. Перевірте доступ і повторіть здачу кнопкою нижче.' : 'Залишайтеся у вкладці й повторіть перевірку здачі.'}</p></div>
@@ -623,7 +624,12 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
       <div className="teaching-test-actions"><TeachingButton disabled={leaving || Boolean(leaveRequest.current?.confirmed)} onClick={stayInTest}>Залишитися в тесті</TeachingButton><TeachingButton primary busy={leaving} onClick={() => void confirmLeaving()}><Send size={16} />{leaveRequest.current?.confirmed ? 'Повторити здачу та вийти' : 'Так, здати роботу та вийти'}</TeachingButton></div>
     </TeachingModal>}
     <div ref={fullscreenRoot} className="teaching-test-screen" data-active={inProgress || undefined}>
-    <div className="teaching-tests teaching-test-screen-content">
+    {fullscreenRecovery && inProgress && <div role="alert" className="teaching-test-screen-content">
+      <h2>Поверніться до повного екрана</h2>
+      <p>Браузер вийшов із повного екрана. Роботу не здано. Запитання приховано, час продовжує відлік.</p>
+      <TeachingButton primary onClick={enterFullscreen}><Maximize size={16} />Продовжити в повному екрані</TeachingButton>
+    </div>}
+    <div hidden={fullscreenRecovery && inProgress} className="teaching-tests teaching-test-screen-content">
       {localTeachingProctoring() && !practice && test?.integrity?.level === 'maximum' && <TeachingIntegrityMonitor test={test} attempt={attempt} owner={attempt?.user_id || userId || ''} repository={repository} onReady={setIntegrityReady}/>}
       {practice && <p className="teaching-note" role="note">Це ваше пробне проходження. Відповіді зберігаються лише в цій вкладці до 24 годин. Оцінки, журнал, бонуси та рейтинг студентів не змінюються.</p>}
       {qa && <p className="teaching-note" role="note">Це тестова спроба в «ооо 1». Відповіді зберігаються на сервері. Опублікований тестовий бал видно тут, окремо від журналу.</p>}
@@ -635,7 +641,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
         {test.description && <p className="whitespace-pre-wrap text-sm leading-relaxed">{test.description}</p>}
         <div className="teaching-test-rules"><Rule icon={<Clock3 size={20} />} title={`${test.duration_seconds / 60} хвилин на спробу`}>Відлік починається після натискання кнопки початку. Час окремих запитань буде показано під час проходження.</Rule><Rule icon={<LockKeyhole size={20} />} title={practice ? 'Можна пройти ще раз' : test.is_personal_retake ? `Дозволена повторна спроба №${test.retake_number}` : 'Одна особиста спроба'}>{practice ? 'Після завершення можна почати нове пробне проходження. Оновлення сторінки продовжує поточне.' : 'Повторне проходження можливе лише після окремого дозволу викладача. Оновлення сторінки продовжує поточну спробу.'}</Rule><Rule icon={<ArrowLeft size={20} />} title={test.allow_return ? 'Повернення дозволено' : 'Без повернення назад'}>{test.allow_skip ? 'Запитання можна пропускати. ' : 'Перед переходом потрібно відповісти. '}{test.question_timer_policy === 'lock_on_leave' ? 'Після переходу відповідь фіксується.' : 'Таймер відкритого запитання продовжується після переходу.'}</Rule><Rule icon={<ClipboardCheck size={20} />} title={test.restrict_copy ? 'Копіювання тексту обмежено' : 'Копіювання тексту дозволено'}>{practice ? 'Після завершення побачите автоматичний попередній результат. Відкриті відповіді автоматично не оцінюються.' : 'Після завершення відповіді перевірить викладач. Свій результат побачите після публікації балів.'}</Rule>{!practice && test.bonus_percent > 0 && <Rule icon={<Trophy size={20} />} title={`До ${test.bonus_points} бонусних балів`}>Бонус для найкращих {test.bonus_percent}% за результатом і швидкістю. Підсумок не перевищує {test.max_points} балів.</Rule>}</div>
         <p className="teaching-note">Запитань {test.question_count} · до {test.max_points} балів. {practice ? 'Пробне проходження доступне незалежно від строку публікації тесту.' : `Доступ з ${teachingDate(test.opens_at, true)} до ${teachingDate(test.closes_at, true)} за Києвом. Після завершення строку доступу робота закривається.`}</p>
-        {test.restrict_tab_switch && <p className="teaching-error" role="note"><strong>Перший вихід із вкладки автоматично здає роботу.</strong> Не переходьте в іншу вкладку чи застосунок, не згортайте браузер і не виходьте з повного екрана через Escape. Перед керованим виходом Xelay покаже підтвердження; перемикання вкладок браузер дозволяє помітити лише після самого переходу. Оновлення або закриття сторінки також може завершити спробу. Таймер не зупиняється.</p>}
+        {test.restrict_tab_switch && <p className="teaching-error" role="note"><strong>Перший вихід із вкладки автоматично здає роботу.</strong> Не переходьте в іншу вкладку чи застосунок і не згортайте браузер. Короткий технічний перехід до 1,5 секунди не здає роботу. Якщо браузер втратить повний екран, запитання буде приховано до повернення. Після оновлення відновлюються збережені відповіді й початковий таймер. Перед виходом кнопкою Xelay буде підтвердження. Таймер не зупиняється.</p>}
         {allowExternalLinks && <p className="teaching-note">Викладач дозволив зовнішні посилання. Вони відкриваються в новій вкладці, а таймер продовжує відлік.{test.restrict_tab_switch && ' Контроль виходів застосовується і до цих переходів.'}</p>}
         {test.discourage_capture && <p className="teaching-note">Під час тесту на запитаннях буде позначка вашої спроби.</p>}
         {!practice && !qa && <p className="teaching-note">Спроба закріплюється за цим браузером і сеансом входу. При обриві зв’язку відповіді залишаються на пристрої. Таймер продовжується. Відповіді, що надійдуть після завершення часу, не зараховуються автоматично.</p>}

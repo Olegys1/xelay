@@ -39,7 +39,7 @@ import { HalloweenCommunityTotal } from './components/halloween/HalloweenCommuni
 import { WinterExperience } from './components/winter/WinterExperience'
 import { normalizeGroupReferralCode } from './lib/groupReferralInvitation'
 
-const CommunityPage = lazy(() => import('./pages/CommunityPage').then((module) => ({ default: module.CommunityPage })))
+const CommunityPage = lazy(() => import('./pages/CommunityHubPage').then((module) => ({ default: module.CommunityHubPage })))
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then((module) => ({ default: module.CategoriesPage })))
 const CategoryDetailPage = lazy(() => import('./pages/CategoryDetailPage').then((module) => ({ default: module.CategoryDetailPage })))
 const QuestionDetailPage = lazy(() => import('./pages/QuestionDetailPage').then((module) => ({ default: module.QuestionDetailPage })))

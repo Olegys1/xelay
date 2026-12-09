@@ -100,7 +100,8 @@ function harness() {
   }, async tick(run, milliseconds = 0) { now += milliseconds; for (const { fn } of [...intervals.values()]) fn(); for (const [id, timer] of [...timeouts]) if (timer.delay <= milliseconds) { timeouts.delete(id); timer.fn() } await run.flush() },
     async online(run) { for (const fn of listeners.get('online') || []) fn(); await run.flush() },
     async pagehide(run) { for (const fn of listeners.get('pagehide') || []) fn(); await run.flush() },
-    async visibility(run, state) { document.visibilityState = state; fireDocument('visibilitychange'); await run.flush() },
+    // Exit scenarios below model sustained switches; pass false for transient visibility.
+    async visibility(run, state, sustained = true) { document.visibilityState = state; fireDocument('visibilitychange'); await run.flush(); if (state === 'hidden' && sustained) { for (const [id, timer] of [...timeouts]) if (timer.delay === 1500) { timeouts.delete(id); timer.fn() } await run.flush() } },
     get now() { return now } }
 }
 function boundary(source, options = {}) {
@@ -779,10 +780,10 @@ test('first hide retries one opaque exit identity while its own answer survives 
   fx.session.unmount()
 })
 
-test('an initially hidden hydrated attempt is armed only after a visible-to-hidden transition', async () => {
+test('an initially hidden hydrated attempt receives the same grace period', async () => {
   const h = harness(); h.document.visibilityState = 'hidden'
   const fx = exitSession(h)
-  await h.visibility(fx.session, 'hidden')
+  await h.visibility(fx.session, 'hidden', false)
   assert.equal(fx.live.calls.mutate.length, 0)
   await h.visibility(fx.session, 'visible')
   assert.equal(fx.live.calls.mutate.length, 0)
@@ -932,19 +933,21 @@ test('a missing last answer in a confirmed-exit receipt keeps the student on the
   fx.session.unmount()
 })
 
-test('Escape from native fullscreen submits the restricted attempt instead of offering to continue', async () => {
+test('Escape hides questions until fullscreen is restored without submitting', async () => {
   const h = harness(), fx = exitSession(h), screen = h.mountFullscreen(fx.session)
   find(fx.session, node => node.props?.['aria-label'] === 'Розгорнути на весь екран').props.onClick()
   await fx.session.flush(); assert.equal(screen.requests, 1)
   await h.document.exitFullscreen(); await fx.session.flush()
-  assert.equal(fx.live.calls.mutate.filter(([action])=>action==='record_tab_exit').length,1)
-  assert.match(text(fx.session.tree),/Роботу здано/)
-  assert.doesNotMatch(text(fx.session.tree),/Залишитися в тесті/)
-  assert.equal(screen.requests,1)
+  assert.equal(fx.live.calls.mutate.length, 0)
+  assert.ok(nodes(fx.session.tree).some(node => node.props.hidden === true))
+  await click(fx.session, /^Продовжити в повному екрані$/)
+  assert.equal(screen.requests, 2)
+  assert.equal(nodes(fx.session.tree).some(node => node.props.hidden === true), false)
+  assert.equal(fx.live.calls.mutate.length, 0)
   fx.session.unmount()
 })
 
-for (const departure of ['fullscreen', 'tab', 'pagehide']) for (const reload of [false, true]) test(`exit during pending start is submitted after ${departure}, reload=${reload}`, async () => {
+for (const departure of ['fullscreen', 'tab', 'pagehide']) for (const reload of [false, true]) test(`pending start recovers lifecycle changes and enforces sustained tab departure: ${departure}, reload=${reload}`, async () => {
   const h=harness(), source=definition({restrict_tab_switch:true,can_edit:false,can_review:false,questions:[],question_count:1})
   let accept, attempt=null
   const detail=()=>plain({test:source,attempt,attempts:[],server_now:new Date(h.now).toISOString()})
@@ -963,13 +966,14 @@ for (const departure of ['fullscreen', 'tab', 'pagehide']) for (const reload of 
   if(departure==='fullscreen'){await h.document.exitFullscreen();await run.flush()}
   else if(departure==='tab')await h.visibility(run,'hidden')
   else await h.pagehide(run)
-  assert.ok(Object.keys(h.localEntries).some(k=>k.startsWith('xelay-test-start-exit:')))
+  assert.equal(Object.keys(h.localEntries).some(k=>k.startsWith('xelay-test-start-exit:')), false)
   if(reload)run.unmount()
   accept();await run.flush()
   if(reload){run=h.mount('TeachingTestSession',{...sessionProps,initialDetail:detail()});await run.flush()}
   await h.tick(run,2500)
-  assert.deepEqual(live.calls.mutate.map(([action])=>action),['start','record_tab_exit'])
-  assert.match(text(run.tree),/Роботу здано/)
+  assert.deepEqual(live.calls.mutate.map(([action])=>action), departure === 'tab' ? ['start','record_tab_exit'] : ['start'])
+  assert.equal(attempt.status, departure === 'tab' ? 'submitted' : 'in_progress')
+  assert.equal(attempt.expires_at, new Date(NOW+60000).toISOString())
   assert.equal(Object.keys(h.localEntries).filter(k=>k.startsWith('xelay-test-start-exit:')).length,0)
   run.unmount()
 })
@@ -1152,10 +1156,10 @@ test('remote question navigation keeps Q1 offline bytes in recovery and never di
   session.unmount()
 })
 
-test('offline refresh with exit protection drains the original exit before any recovered-answer replay', async () => {
+test('offline sustained tab switch followed by refresh drains the original exit before any recovered-answer replay', async () => {
   const h = harness(), fx = offlineFixture(h, { restricted: true }), first = fx.mount(); fx.offline = true
   find(first, node => node.props?.question?.id === 'one').props.onChange('Відповідь перед оновленням')
-  await first.flush(); await h.pagehide(first)
+  await first.flush(); await h.visibility(first, 'hidden'); await h.pagehide(first)
   const exitId = fx.live.calls.mutate[0][1].event_id
   first.unmount()
   const reopened = fx.mount(); await reopened.flush()
@@ -1200,7 +1204,7 @@ test('another authenticated owner never sees or replays a previous owner draft f
 test('a restored stale-version answer is not smuggled into forced submission after an offline refresh', async () => {
   const h = harness(), fx = offlineFixture(h, { restricted: true }), first = fx.mount(); fx.offline = true
   find(first, node => node.props?.question?.id === 'one').props.onChange('STALE_OFFLINE_DRAFT')
-  await first.flush(); await h.pagehide(first); first.unmount()
+  await first.flush(); await h.visibility(first, 'hidden'); await h.pagehide(first); first.unmount()
   fx.change({ version: 4, answers: { one: 'NEWER_SERVER_ANSWER' } })
   const reopened = fx.mount(); await reopened.flush(); fx.offline = false; await h.online(reopened)
   assert.equal(fx.attempt.status, 'submitted'); assert.equal(fx.attempt.answers.one, 'NEWER_SERVER_ANSWER')
@@ -1211,7 +1215,7 @@ test('a restored stale-version answer is not smuggled into forced submission aft
   reopened.unmount()
 })
 
-for (const departure of ['tab', 'fullscreen']) test('offline '+departure+' exit stays terminal through reload, drains its same exit before answers and cannot resume', async () => {
+for (const departure of ['tab']) test('offline '+departure+' exit stays terminal through reload, drains its same exit before answers and cannot resume', async () => {
   // Exercise the current visibility listener and the current scoped durable
   // queues. The repository is synthetic; this is not a real-browser visibility
   // claim and performs no live RPC or grade mutation.
@@ -1263,4 +1267,26 @@ for (const departure of ['tab', 'fullscreen']) test('offline '+departure+' exit 
   assert.equal(nodes(receipt.tree).some(node => node.props?.question?.id === 'one'), false, 'a second reload cannot reopen submitted answer controls')
   assert.equal(fx.attempt.expires_at, originalDeadline)
   receipt.unmount()
+})
+
+
+test('offline fullscreen recovery and reload retain drafts and the original server deadline', async () => {
+  const h = harness(), fx = offlineFixture(h, { restricted: true }), first = fx.mount()
+  h.mountFullscreen(first)
+  find(first,node=>node.props?.['aria-label']==='Розгорнути на весь екран').props.onClick()
+  await first.flush()
+  const deadline = fx.attempt.expires_at, id = fx.attempt.id
+  fx.offline = true
+  find(first,node=>node.props?.question?.id==='one').props.onChange('OFFLINE_FULLSCREEN_DRAFT')
+  await first.flush(); await h.document.exitFullscreen(); await first.flush()
+  assert.ok(nodes(first.tree).some(node=>node.props.hidden === true))
+  assert.equal(fx.live.calls.mutate.some(([action])=>action==='record_tab_exit'),false)
+  await h.pagehide(first); first.unmount(); h.advance(5000)
+  const reopened = fx.mount(); await reopened.flush()
+  fx.offline = false; await h.online(reopened)
+  assert.equal(fx.attempt.status,'in_progress')
+  assert.equal(fx.attempt.id,id); assert.equal(fx.attempt.expires_at,deadline)
+  assert.equal(fx.attempt.answers.one,'OFFLINE_FULLSCREEN_DRAFT')
+  assert.equal(fx.live.calls.mutate.some(([action])=>action==='record_tab_exit'),false)
+  reopened.unmount()
 })

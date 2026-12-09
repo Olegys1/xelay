@@ -1,4 +1,5 @@
 .teaching-tests { display: grid; gap: 18px; }
+.teaching-tests[hidden] { display: none; }
 .teaching-test-archive-toolbar { display: grid; justify-items: start; gap: 10px; padding-block: 5px 12px; border-bottom: 1px solid hsl(var(--border)); }
 .teaching-test-archive-nav { display: inline-flex; flex-wrap: wrap; gap: 5px; padding: 5px; border: 1px solid hsl(var(--border)); border-radius: 16px; background: hsl(var(--muted) / .45); }
 .teaching-test-archive-nav button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 14px; border-radius: 11px; color: hsl(var(--muted-foreground)); font-size: 13px; transition: background .2s, color .2s, box-shadow .2s; }

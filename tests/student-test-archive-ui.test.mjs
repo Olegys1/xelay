@@ -1,3 +1,4 @@
+import { teachingTestRequest } from '../src/lib/teachingTestRequest.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -97,7 +98,7 @@ test('new retakes and active attempts cannot inherit archive visibility; staff a
 })
 test('cloud adapter scopes archive action and rejects an account-mismatched server response', async () => {
   const calls = []; let actor = 'student'
-  const module = load('src/lib/teachingTests.ts', name => name === './supabase' ? { supabase: { async rpc(name, args) { calls.push({ name, args }); return { data: { tests: [], archive_user_id: actor }, error: null } } } } : {})
+  const module = load('src/lib/teachingTests.ts', name => name === './teachingTestRequest' ? { teachingTestRequest } : name === './supabase' ? { supabase: { async rpc(name, args) { calls.push({ name, args }); return { data: { tests: [], archive_user_id: actor }, error: null } } } } : {})
   const repo = module.createSupabaseTeachingTestRepository()
   await repo.archive('archive_all', { userId: 'student', groupId: 'group' })
   assert.equal(calls[0].name, 'xelay_student_test_archive'); assert.equal(calls[0].args.p_expected_user_id, 'student'); assert.equal(calls[0].args.p_attempt_id, null)
