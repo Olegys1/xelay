@@ -17,6 +17,8 @@ import {
   Wrench,
   Search,
   Snowflake,
+  MessagesSquare,
+  ArrowUpRight,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useNewsUnread } from '../context/NewsUnreadContext'
@@ -31,6 +33,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { useTheme } from '../context/ThemeContext'
 import { wantsWinterTheme } from '../lib/dailyTheme'
 import './winter/winterDrawer.css'
+import './community/communityEntry.css'
 import { XelayLogo } from './XelayLogo'
 import { GroupQuickAccess } from './GroupQuickAccess'
 import { categoryLabel } from '../translations/categories'
@@ -128,7 +131,7 @@ const handleCategoryNav = (cat: string) => {
         ref={menuRef}
         data-winter-menu={winterMenu || undefined}
         tabIndex={-1}
-        className="xelay-drawer fixed inset-y-0 left-0 z-50 w-80 bg-background border-r border-border flex flex-col overflow-y-auto outline-none"
+        className="xelay-drawer fixed inset-y-0 left-0 z-50 w-80 max-w-full bg-background border-r border-border flex flex-col overflow-y-auto outline-none"
         role="dialog"
         aria-modal="true"
         aria-label="Меню навігації"
@@ -173,6 +176,18 @@ const handleCategoryNav = (cat: string) => {
           </div>
         </div>
 
+        <nav className="community-entry" aria-label="Спільнота Xelay">
+          <a className="community-entry-card" href="/community" onClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault(); handleNav('/community')
+          }}>
+            <span className="community-entry-icon"><MessagesSquare size={24} aria-hidden="true" /></span>
+            <span className="community-entry-copy"><strong>Спільнота</strong><span>Твій факультет. Твій університет.</span></span>
+            <ArrowUpRight size={20} className="community-entry-arrow" aria-hidden="true" />
+            <span className="community-entry-footer">Запитання, ідеї та розмови<ChevronRight size={15} aria-hidden="true" /></span>
+          </a>
+        </nav>
+
         {isAuthenticated && authUser && xelayUser?.id === authUser.id && <GroupQuickAccess key={authUser.id}
           userId={authUser.id} isTeacher={xelayUser.isTeacher || xelayUser.accountType === 'teacher'} onNavigate={handleNav} />}
 
@@ -202,19 +217,10 @@ const handleCategoryNav = (cat: string) => {
           </button>}
         </nav>
 
-        {/* Categories section */}
-        <div className="px-6 pb-4">
-          <div className="flex items-center justify-between px-4 mb-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">
-              Теми спільноти
-            </p>
-            <button
-              onClick={() => handleNav('/categories')}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              {t('all')} →
-            </button>
-          </div>
+        {/* Preserve access to original discussions. */}
+        <details className="community-legacy px-6 pb-4">
+          <summary>Попередні обговорення<ChevronRight size={16} aria-hidden="true" /></summary>
+          <button type="button" onClick={() => handleNav('/categories')} className="community-legacy-all">Усі попередні теми<ArrowUpRight size={15} aria-hidden="true" /></button>
           <div className="flex flex-col gap-0.5">
             {CATEGORIES.map((cat) => {
               if (cat === SPEF_CATEGORY && parliament?.kind !== 'spef') {
@@ -245,7 +251,7 @@ const handleCategoryNav = (cat: string) => {
               )
             })}
           </div>
-        </div>
+        </details>
 
         {/* Footer */}
         <div className="px-8 py-6 border-t border-border mt-auto">

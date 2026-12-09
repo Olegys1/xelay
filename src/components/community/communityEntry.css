@@ -1,0 +1,18 @@
+.community-entry{padding:20px 24px 4px;flex-shrink:0}
+.community-entry-card{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) 20px;align-items:center;gap:12px 10px;padding:18px 16px 12px;border:1px solid hsl(var(--primary)/.22);border-radius:20px;color:hsl(var(--foreground));background:radial-gradient(ellipse at 100% 0,hsl(var(--primary)/.14),transparent 65%),hsl(var(--background)/.7);box-shadow:0 8px 28px hsl(var(--primary)/.06),inset 0 1px 0 #ffffff24;text-decoration:none;overflow:hidden;transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
+.community-entry-card:hover{transform:translateY(-2px);border-color:hsl(var(--primary)/.5);box-shadow:0 12px 30px hsl(var(--primary)/.13)}
+.community-entry-card:focus-visible,.community-legacy summary:focus-visible,.community-legacy-all:focus-visible{outline:2px solid hsl(var(--primary));outline-offset:4px}
+.community-entry-icon{display:grid;place-items:center;width:44px;height:48px;border-radius:14px;background:hsl(var(--primary)/.1);color:hsl(var(--primary-text))}
+.community-entry-copy{min-width:0;display:grid;gap:5px}
+.community-entry-copy strong{font-size:21px;line-height:1.15;letter-spacing:-.035em;font-weight:650}
+.community-entry-copy>span{font-size:11px;line-height:1.55;color:hsl(var(--muted-foreground))}
+.community-entry-arrow{color:hsl(var(--primary-text));transition:transform .25s ease}
+.community-entry-card:hover .community-entry-arrow{transform:translate(2px,-2px)}
+.community-entry-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid hsl(var(--primary)/.12);padding-top:12px;color:hsl(var(--muted-foreground));font-size:12px}
+.community-legacy summary{min-height:44px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;font-size:13px;color:hsl(var(--muted-foreground));border-radius:12px}
+.community-legacy summary::-webkit-details-marker{display:none}
+.community-legacy summary:hover{background:hsl(var(--muted))}
+.community-legacy summary svg{transition:transform .2s ease;flex-shrink:0}
+.community-legacy[open] summary svg{transform:rotate(90deg)}
+.community-legacy-all{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:10px 16px;font-size:12px;color:hsl(var(--primary-text));text-align:left}
+@media(prefers-reduced-motion:reduce){.community-entry-card,.community-entry-arrow,.community-legacy summary svg{transition:none}.community-entry-card:hover,.community-entry-card:hover .community-entry-arrow{transform:none}}
