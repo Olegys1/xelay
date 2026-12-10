@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { mediaMaintenanceClient } from './mediaMaintenance.js'
 import { authenticateRequest, enforceSameOrigin } from './billing.js'
-import { applyUpdates, emptyState, CHANNEL_ID } from '../scripts/telegram-news/core.mjs'
+import { applyUpdates, emptyState, CHANNEL_ID } from './telegramNewsCore.js'
 
 const BUCKET = 'xelay-telegram-news-media'
 export function validTelegramSecret(value: unknown, expected: string) {
