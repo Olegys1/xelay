@@ -1,3 +1,5 @@
+import { OfflineMaterials } from './OfflineMaterials'
+import { OfflineStudyNotebook } from './OfflineStudyNotebook'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, CloudOff, FileText, GraduationCap, Link2, Loader2, MapPin, RefreshCw, ShieldCheck, Trash2, Wifi, WifiOff, X } from 'lucide-react'
 import {
@@ -40,7 +42,7 @@ function SavedResources({ links = [], fileNames = [] }: { links?: OfflineResourc
   return <div className="mt-4 space-y-2 border-t border-border/60 pt-3">
     {links.map((link, index) => <div key={`${index}:${link.label}`} className="flex items-start gap-2 text-sm text-muted-foreground"><Link2 size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{link.label || `Посилання ${index + 1}`} <span className="text-xs">· потрібен інтернет</span></span></div>)}
     {fileNames.map((name, index) => <div key={`${index}:${name}`} className="flex items-start gap-2 text-sm text-muted-foreground"><FileText size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{name} <span className="text-xs">· файл не збережено офлайн</span></span></div>)}
-    <p className="text-xs leading-relaxed text-muted-foreground">Збережено текст завдання. Файли, Google Drive та зовнішні посилання відкриваються на платформі після підключення.</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">Збережено текст завдання. Окремо завантажені файли шукайте в «Збережених матеріалах» нижче. Google Drive та зовнішні посилання потребують інтернету.</p>
   </div>
 }
 
@@ -151,6 +153,7 @@ export function OfflineStudyReader({ ownerId, initialGroupId, initialView, onClo
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const loadVersion = useRef(0)
 
   useEffect(() => {
@@ -202,6 +205,11 @@ export function OfflineStudyReader({ ownerId, initialGroupId, initialView, onClo
     const timer = window.setTimeout(() => setTeacherSnapshot(current => current === teacherSnapshot ? null : current), timeout)
     return () => window.clearTimeout(timer)
   }, [teacherSnapshot])
+  useEffect(() => {
+    if (!snapshot) return
+    const timer = window.setTimeout(() => setSnapshot(current => current === snapshot ? null : current), Math.max(0, Date.parse(snapshot.expiresAt) - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [snapshot])
   const teacherCopy = teacherSnapshot && (!ownerId || teacherSnapshot.ownerId === ownerId) && Date.parse(teacherSnapshot.expiresAt) > Date.now() ? teacherSnapshot : null
   const teacherView = view === 'teaching' || (Boolean(teacherCopy) && !snapshot)
   const selectedSavedAt = teacherView ? teacherCopy?.savedAt : snapshot?.savedAt
@@ -265,7 +273,7 @@ export function OfflineStudyReader({ ownerId, initialGroupId, initialView, onClo
     {loading ? <div role="status" className="flex min-h-64 items-center justify-center gap-2 text-muted-foreground"><Loader2 size={20} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />Відкриваємо збережене…</div> : teacherView ? <TeacherScheduleCopy snapshot={teacherCopy} online={online} clearing={clearing} onClear={clearTeacher} /> : !groups.length || !snapshot ? <section className="rounded-3xl border border-dashed border-border bg-card p-8 text-center sm:p-12"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-muted text-muted-foreground"><BookOpen size={28} aria-hidden="true" /></div><h2 className="mt-5 text-xl font-semibold">Ще немає збережених розкладу й ДЗ</h2><p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">Коли є інтернет, увійдіть у Xelay та відкрийте свою навчальну групу. Платформа збереже розклад і текст завдань на найближчі 14 днів. Копія доступна на цьому пристрої до 14 днів; вихід з акаунта її видаляє.</p>{onReconnect && <button type="button" onClick={onReconnect} className={`${actionClass} mt-6`}><RefreshCw size={15} aria-hidden="true" />Відкрити платформу</button>}</section> : <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="space-y-4">
         <section className="rounded-3xl border border-border bg-card p-4"><h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Збережені групи</h2><div className="space-y-2">{groups.map(group => <button type="button" key={group.groupId} onClick={() => { setSelectedGroupId(group.groupId); setConfirmClear(false); setPhotoOpen(false) }} aria-pressed={selectedGroupId === group.groupId} className={`flex w-full items-start gap-2 rounded-2xl border px-3 py-3 text-left ${selectedGroupId === group.groupId ? 'border-primary/25 bg-primary/5' : 'border-transparent hover:bg-muted'}`}><CalendarDays size={18} className={`mt-0.5 shrink-0 ${selectedGroupId === group.groupId ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{group.groupName}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{dateLabel(group.rangeStart, { day: 'numeric', month: 'short' })} – {dateLabel(group.rangeEnd, { day: 'numeric', month: 'short' })}</span></span>{selectedGroupId === group.groupId && <Check size={15} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />}</button>)}</div></section>
-        <section className="rounded-3xl border border-border bg-muted/35 p-4"><p className="text-sm font-semibold">Що доступно офлайн</p><p className="mt-2 text-xs leading-relaxed text-muted-foreground">Пари, аудиторії, імена викладачів і повний текст збережених ДЗ. Здача робіт, оцінки та файли потребують інтернету.</p><p className="mt-3 text-xs leading-relaxed text-muted-foreground">Копія дійсна до {timestampLabel(snapshot.expiresAt)}. Браузер може очистити її, якщо на пристрої бракуватиме місця.</p></section>
+        <section className="rounded-3xl border border-border bg-muted/35 p-4"><p className="text-sm font-semibold">Що доступно офлайн</p><p className="mt-2 text-xs leading-relaxed text-muted-foreground">Пари, аудиторії, імена викладачів і повний текст збережених ДЗ. Окремо збережені матеріали також доступні нижче. Для здачі робіт і перегляду нових оцінок потрібен інтернет.</p><p className="mt-3 text-xs leading-relaxed text-muted-foreground">Копія дійсна до {timestampLabel(snapshot.expiresAt)}. Браузер може очистити її, якщо на пристрої бракуватиме місця.</p></section>
         {!previewSnapshots && <div className="px-1">{confirmClear ? <div className="rounded-2xl border border-border p-3"><p className="text-xs leading-relaxed">Прибрати копію «{snapshot.groupName}» з цього пристрою? Дані групи на платформі збережуться.</p><div className="mt-3 flex gap-2"><button type="button" onClick={clearCurrent} disabled={clearing} className="rounded-full bg-destructive px-3 py-2 text-xs font-semibold text-destructive-foreground">{clearing ? 'Видаляємо…' : 'Прибрати'}</button><button type="button" onClick={() => setConfirmClear(false)} disabled={clearing} className="rounded-full border border-border px-3 py-2 text-xs">Залишити</button></div></div> : <button type="button" onClick={() => setConfirmClear(true)} className="flex min-h-10 items-center gap-2 text-xs text-muted-foreground hover:text-destructive"><Trash2 size={14} aria-hidden="true" />Прибрати копію групи</button>}</div>}
       </aside>
       <section className="min-w-0">
@@ -281,6 +289,9 @@ export function OfflineStudyReader({ ownerId, initialGroupId, initialView, onClo
         {undatedAssignments.length > 0 && <section className="mt-7 space-y-3"><h3 className="text-base font-semibold">Інші завдання викладачів</h3><p className="text-xs text-muted-foreground">Збережені завдання без дати пари. Термін здачі зазначено в кожній картці.</p>{undatedAssignments.map(item => <AssignmentCard key={`undated:${item.id}`} item={item} />)}</section>}
       </section>
     </div>}
+    {!loading && snapshot && !teacherView && <section className="mt-6 rounded-3xl border border-border bg-card p-5"><label className="block text-sm font-semibold" htmlFor="offline-search">Пошук у збережених завданнях</label><input id="offline-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Предмет, тема або текст завдання" className="mt-3 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base" />{search.trim() && <div className="mt-4 space-y-3">{[...snapshot.homework, ...snapshot.assignments].filter(item => [item.subject, item.title, item.body].join(' ').toLocaleLowerCase('uk').includes(search.trim().toLocaleLowerCase('uk'))).map(item => <article key={item.id} className="rounded-xl border border-border p-3"><strong>{item.title || item.subject}</strong><p className="my-1 text-xs text-muted-foreground">{item.subject} · {item.date || 'Без дати'}</p><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{item.body}</p>{item.date && <button type="button" onClick={() => { setSelectedDate(item.date!); setSearch('') }} className="mt-2 text-sm text-primary">Показати цей день</button>}</article>)}<p className="text-xs text-muted-foreground">Пошук охоплює лише збережену копію цієї групи.</p></div>}</section>}
+    {!loading && snapshot && !teacherView && !previewSnapshots && <OfflineMaterials key={snapshot.ownerId + snapshot.sessionId + snapshot.groupId} snapshot={snapshot} />}
+    {!loading && snapshot && !teacherView && <OfflineStudyNotebook key={`${snapshot.ownerId}:${snapshot.sessionId}:${snapshot.groupId}`} snapshot={snapshot} preview={Boolean(previewSnapshots)} />}
     <footer className="mt-9 border-t border-border pt-4 text-center text-xs leading-relaxed text-muted-foreground">Офлайн-копія доступна лише в цьому браузері на цьому пристрої. Вона не замінює актуальний розклад і не надсилає зміни на платформу.</footer>
   </main>
 }

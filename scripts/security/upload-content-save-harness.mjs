@@ -151,6 +151,8 @@ export function createSavingFlow(kind, options={}) {
   common['./TeachingAudienceFields']=audienceFields
   const timing=evaluate(read('src/components/teaching/TeachingPublicationTimingFields.tsx'),common)
   const publications=evaluate(read('src/components/teaching/TeachingPublications.tsx'),{
+    '../OfflineMaterialSave': { OfflineMaterialSave: 'OfflineMaterialSave' }, '../../lib/offlineMaterialDownload': { offlineFileSupported: () => false },
+
     ...common,'../../lib/resourceLinkLabels':real('resourceLinkLabels'),'../../lib/teachingPublicationDraft':real('teachingPublicationDraft'),'../../lib/teachingGroupDirectory':real('teachingGroupDirectory'),
     '../../lib/studyGroupVisibility':real('studyGroupVisibility'),'../../lib/teachingAssignmentDeadline':real('teachingAssignmentDeadline'),'../../lib/legal':real('legal'),
     '../../lib/teachingMaterialPreview':real('teachingMaterialPreview'),'../../lib/teachingGrading':real('teachingGrading'),'../../lib/teachingMultiAssignments':real('teachingMultiAssignments'),

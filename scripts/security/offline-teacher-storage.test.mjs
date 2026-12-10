@@ -73,7 +73,7 @@ function fixture() {
   function open() {
     const module = { exports: {} }
     vm.runInNewContext(compiled, {
-      module, exports: module.exports, indexedDB, crypto, TextEncoder, URL,
+      module, exports: module.exports, indexedDB, crypto, TextEncoder, URL, Blob,
       Date: class extends Date { static now() { return now } },
       localStorage: {
         get length() { return storage.size }, key: index => [...storage.keys()][index] ?? null,
@@ -174,4 +174,42 @@ test('rejects invalid lesson dates and expires the saved calendar after 14 days'
   fx.advance(storage.OFFLINE_STUDY_TTL_MS)
   assert.equal(await storage.loadOfflineTeacherCalendar(teacher), null)
   assert.equal(fx.raw().meta.get('teacher-calendar').snapshot, null)
+})
+
+test('personal offline notes survive reload but never cross owner or session boundaries', async () => {
+ const fx=fixture(),storage=fx.open(),owner=await storage.establishOfflineOwner(teacher,'Teacher')
+ await storage.saveOfflineGroupSnapshot(teacher,studentInput,owner.sessionId)
+ await storage.offlineGroupNotes(owner,groupId,'My private draft')
+ assert.equal((await fx.open().offlineGroupNotes(owner,groupId)).text,'My private draft')
+ await assert.rejects(storage.offlineGroupNotes(owner,groupId,'x'.repeat(32001)),/TOO_LARGE/)
+ await storage.establishOfflineOwner(other,'Other')
+ await assert.rejects(storage.offlineGroupNotes(owner,groupId),/OWNER_CHANGED/)
+ assert.equal([...fx.raw().meta.keys()].some(key=>key.startsWith('notes:')),false)
+})
+test('removing a saved group removes its notebook and expired copies reject note access',async()=>{
+ const fx=fixture(),storage=fx.open(),owner=await storage.establishOfflineOwner(teacher,'Teacher')
+ await storage.saveOfflineGroupSnapshot(teacher,studentInput,owner.sessionId)
+ await storage.offlineGroupNotes(owner,groupId,'Draft')
+ await storage.removeOfflineGroupSnapshot(teacher,groupId,owner.sessionId)
+ assert.equal([...fx.raw().meta.keys()].some(key=>key.startsWith('notes:')),false)
+ await storage.saveOfflineGroupSnapshot(teacher,studentInput,owner.sessionId)
+ fx.advance(15*86400000)
+ await assert.rejects(storage.offlineGroupNotes(owner,groupId),/OWNER_CHANGED/)
+})
+
+
+test('saved files survive a cold read and reject another owner, logout and expired access', async () => {
+ const fx = fixture(), storage = fx.open()
+ const owner = await storage.establishOfflineOwner(teacher)
+ await storage.saveOfflineGroupSnapshot(teacher, studentInput, owner.sessionId)
+ const file = { id: 'material-1', name: 'Конспект.txt', blob: new Blob(['offline content'], {type:'text/plain'}), savedAt: new Date().toISOString(), expiresAt: new Date(Date.now()+3600000).toISOString() }
+ await storage.offlineGroupFiles(owner,groupId,{save:file})
+ const rows = await fx.open().offlineGroupFiles(owner,groupId)
+ assert.equal(await rows[0].blob.text(),'offline content')
+ await assert.rejects(storage.offlineGroupFiles({...owner,id:other},groupId),/OFFLINE_OWNER_CHANGED/)
+ await assert.rejects(storage.offlineGroupFiles(owner,groupId,{save:{...file,blob:new Blob(['<script>'],{type:'text/html'})}}),/OFFLINE_SNAPSHOT_INVALID/)
+ fx.advance(7200000)
+ assert.equal((await storage.offlineGroupFiles(owner,groupId)).length,0)
+ await storage.clearOfflineStudy()
+ await assert.rejects(fx.open().offlineGroupFiles(owner,groupId),/OFFLINE_OWNER_CHANGED/)
 })

@@ -221,6 +221,8 @@ test('an in-flight teacher read cannot display the previous account copy after a
   let owner = teacherOwner
   const pending = Promise.withResolvers()
   const ui = uiFixture('src/components/OfflineStudyReader.tsx', 'OfflineStudyReader', {
+    './OfflineMaterials': { OfflineMaterials: () => null },
+    './OfflineStudyNotebook': { OfflineStudyNotebook: () => null },
     '../lib/offlineStudy': {
       OFFLINE_STUDY_CHANGED: changed, OFFLINE_STUDY_DAYS: 14, getOfflineOwner: async () => owner,
       listOfflineGroups: async () => [], loadOfflineTeacherCalendar: () => pending.promise,
@@ -241,6 +243,8 @@ test('an in-flight teacher read cannot display the previous account copy after a
 test('the saved teacher view renders only lesson details, assignment title and deadline and asks before removal', () => {
   let deletes = 0
   const ui = uiFixture('src/components/OfflineStudyReader.tsx', 'TeacherScheduleCopy', {
+    './OfflineMaterials': { OfflineMaterials: () => null },
+    './OfflineStudyNotebook': { OfflineStudyNotebook: () => null },
     '../lib/offlineStudy': {},
   }, { snapshot: teacherCopy, online: false, clearing: false, onClear: async () => { deletes++ } }, '\nexport { TeacherScheduleCopy };')
   assert.match(text(ui.tree), /Вища математика/)

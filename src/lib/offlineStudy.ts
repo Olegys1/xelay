@@ -169,7 +169,7 @@ export async function establishOfflineOwner(userId: string, displayName = ''): P
       const next: OfflineOwner = current?.id === id && !wasBlocked ? { ...current, displayName: name || current.displayName } : { id, displayName: name || (current?.id === id ? current.displayName : ''), sessionId: crypto.randomUUID() }
       if (wasBlocked || !current || current.id !== id) {
         tx.objectStore('groups').clear()
-        meta.delete(TEACHER_CALENDAR_KEY)
+        meta.clear()
       }
       meta.put(next, OWNER_KEY)
       done(next)
@@ -318,9 +318,9 @@ export async function saveOfflineGroupSnapshot(userId: string, input: OfflineGro
       all.onsuccess = () => {
         if (version !== intentVersion || blocked()) return fail(new Error('OFFLINE_OWNER_CHANGED'))
         const rows = (all.result as StoredSnapshot[]).filter(item => item.key !== next.key)
-        for (const row of rows) if (row.ownerId !== id || row.sessionId !== sessionId || Date.parse(row.expiresAt) <= Date.now()) groups.delete(row.key)
+        for (const row of rows) if (row.ownerId !== id || row.sessionId !== sessionId || Date.parse(row.expiresAt) <= Date.now()) { groups.delete(row.key); tx.objectStore('meta').delete(`files:${row.key}`); tx.objectStore('meta').delete(`notes:${row.key}`) }
         const active = rows.filter(item => item.ownerId === id && item.sessionId === sessionId && Date.parse(item.expiresAt) > Date.now()).sort((a, b) => a.savedAt.localeCompare(b.savedAt))
-        while (active.length >= MAX_GROUPS) groups.delete(active.shift()!.key)
+        while (active.length >= MAX_GROUPS) { const key = active.shift()!.key; groups.delete(key); tx.objectStore('meta').delete(`files:${key}`); tx.objectStore('meta').delete(`notes:${key}`) }
         groups.put(next)
         done(undefined)
       }
@@ -350,7 +350,7 @@ export async function listOfflineGroups(userId?: string): Promise<OfflineGroupSu
         for (const raw of all.result as StoredSnapshot[]) {
           const item = currentSnapshot(raw, owner)
           if (item) { if (isStudyGroupListed(item.groupId, owner.id)) result.push(summary(item)) }
-          else groups.delete(raw.key)
+          else { groups.delete(raw.key); tx.objectStore('meta').delete(`files:${raw.key}`); tx.objectStore('meta').delete(`notes:${raw.key}`) }
         }
         done(result.sort((a, b) => a.groupName.localeCompare(b.groupName, 'uk')))
       }
@@ -386,10 +386,78 @@ export async function removeOfflineGroupSnapshot(userId: string, groupId: string
     req.onsuccess = () => {
       if (!sessionId || blocked() || !sameOwner(req.result, id, sessionId)) return fail(new Error('OFFLINE_OWNER_CHANGED'))
       tx.objectStore('groups').delete(key)
+      tx.objectStore('meta').delete(`notes:${key}`)
+      tx.objectStore('meta').delete(`files:${key}`)
       done(undefined)
     }
   })
   changed()
+}
+
+export type OfflineStudyNotes = { text: string; savedAt: string }
+export type OfflineStudyFile = { id: string; name: string; blob: Blob; savedAt: string; expiresAt: string }
+export const OFFLINE_FILE_MAX_BYTES = 10 * 1024 * 1024
+/** Files are scoped to the same owner, session and expiry as the downloaded group. */
+export async function offlineGroupFiles(owner: OfflineOwner, groupId: string, change?: { save: OfflineStudyFile } | { remove: string }): Promise<OfflineStudyFile[]> {
+  const id = ownerId(owner.id), group = text(groupId, 160, true), version = intentVersion
+  if (blocked() || !owner.sessionId) throw Error('OFFLINE_OWNER_CHANGED')
+  if (change && 'save' in change) {
+    const f = change.save
+    if (!f.id || f.id.length > 500 || !f.name || f.name.length > 240 || /[\u0000-\u001f/\\]/.test(f.name) || !(f.blob instanceof Blob) || !f.blob.size || f.blob.size > OFFLINE_FILE_MAX_BYTES || !['application/pdf','image/png','image/jpeg','image/webp','text/plain','text/csv'].includes(f.blob.type) || !Number.isFinite(Date.parse(f.expiresAt)) || Date.parse(f.expiresAt) <= Date.now()) throw Error('OFFLINE_SNAPSHOT_INVALID')
+  }
+  const result = await transaction<OfflineStudyFile[]>('readwrite', (tx, done, fail) => {
+    const meta = tx.objectStore('meta'), check = meta.get(OWNER_KEY)
+    check.onsuccess = () => {
+      if (blocked() || version !== intentVersion || !sameOwner(check.result, id, owner.sessionId)) return fail(Error('OFFLINE_OWNER_CHANGED'))
+      const copy = tx.objectStore('groups').get(`${id}:${group}`)
+      copy.onsuccess = () => {
+        const snapshot = currentSnapshot(copy.result, owner)
+        if (!snapshot || blocked() || version !== intentVersion) return fail(Error('OFFLINE_OWNER_CHANGED'))
+        const key = `files:${id}:${group}`, read = meta.get(key)
+        read.onsuccess = () => {
+          if (blocked() || version !== intentVersion) return fail(Error('OFFLINE_OWNER_CHANGED'))
+          let files: OfflineStudyFile[] = read.result?.sessionId === owner.sessionId && Array.isArray(read.result.files) ? read.result.files.filter((f: OfflineStudyFile) => Date.parse(f.expiresAt) > Date.now()) : []
+          if (change) {
+            const target = 'save' in change ? change.save.id : change.remove
+            files = files.filter(f => f.id !== target)
+            if ('save' in change) files.push({ ...change.save, savedAt: new Date().toISOString(), expiresAt: new Date(Math.min(Date.parse(change.save.expiresAt), Date.parse(snapshot.expiresAt))).toISOString() })
+          }
+          if (files.length > 20 || files.reduce((total, f) => total + f.blob.size, 0) > 30 * 1024 * 1024) return fail(Error('OFFLINE_SNAPSHOT_TOO_LARGE'))
+          meta.put({ sessionId: owner.sessionId, files }, key); done(files)
+        }
+      }
+    }
+  })
+  if (blocked() || version !== intentVersion) throw Error('OFFLINE_OWNER_CHANGED')
+  return result
+}
+/** Personal work stays on this device. Saving never submits a homework answer. */
+export async function offlineGroupNotes(owner: OfflineOwner, groupId: string, value?: string): Promise<OfflineStudyNotes | null> {
+  const id = ownerId(owner.id), group = text(groupId, 160, true), version = intentVersion
+  if (value !== undefined && (typeof value !== 'string' || value.length > 32_000)) throw new Error('OFFLINE_SNAPSHOT_TOO_LARGE')
+  if (blocked()) throw new Error('OFFLINE_OWNER_CHANGED')
+  return transaction(value === undefined ? 'readonly' : 'readwrite', (tx, done, fail) => {
+    const meta = tx.objectStore('meta'), check = meta.get(OWNER_KEY)
+    check.onsuccess = () => {
+      if (blocked() || version !== intentVersion || !sameOwner(check.result, id, owner.sessionId)) return fail(new Error('OFFLINE_OWNER_CHANGED'))
+      const copy = tx.objectStore('groups').get(`${id}:${group}`)
+      copy.onsuccess = () => {
+        if (blocked() || version !== intentVersion || !currentSnapshot(copy.result, owner)) return fail(new Error('OFFLINE_OWNER_CHANGED'))
+        const key = `notes:${id}:${group}`
+        if (value !== undefined) {
+          const note = { text: value, savedAt: new Date().toISOString() }
+          meta.put({ ...note, sessionId: owner.sessionId }, key); done(note)
+        } else {
+          const read = meta.get(key)
+          read.onsuccess = () => {
+            if (blocked() || version !== intentVersion) return fail(new Error('OFFLINE_OWNER_CHANGED'))
+            const note = read.result
+            done(note?.sessionId === owner.sessionId && typeof note.text === 'string' && note.text.length <= 32_000 && Number.isFinite(Date.parse(note.savedAt)) ? { text: note.text, savedAt: note.savedAt } : null)
+          }
+        }
+      }
+    }
+  })
 }
 
 function normalizeTeacherCalendar(input: OfflineTeacherCalendarInput, userId: string): OfflineTeacherCalendarInput {

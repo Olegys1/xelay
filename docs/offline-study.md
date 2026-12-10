@@ -72,3 +72,13 @@ devices or validation of the future production asset manifest.
   the local server stopped. No production group data was modified.
 - Restarted the local preview for review. No production build or automated test
   suite was run; real-device and release-manifest checks remain before release.
+
+## Local extension, 2026-12-09
+
+- Student reader includes search across saved homework and personal notes. Notes stay local, are never submitted, and follow owner/session/logout/group expiry rules.
+- Materials expose an explicit Save offline action for PDF, PNG/JPEG/WebP, TXT/CSV: 10 MiB per file, 20 files and 30 MiB per group. The group snapshot must first exist.
+- Group material downloads use authorized short-lived URLs transiently; teacher materials use the protected chunk API and recheck author download consent. Locked/non-downloadable materials are excluded.
+- Files are stored as Blobs in account/session-bound IndexedDB metadata, never signed URLs. Access expires at the earlier of group snapshot expiry and material access_until; logout, account switch and group removal revoke access. Refreshing a schedule does not silently renew existing file expiry.
+- Files open via an offline download to the device's own viewer. External Drive/YouTube URLs and unsaved files still require internet. Previously exported files are outside Xelay's local-cache cleanup.
+- Verified in local browser with the server stopped: cold reload of /offline, schedule/homework, saving and reloading a note, downloading the stored text material. Mobile viewport: 390 CSS pixels, no document horizontal overflow. This is browser emulation, not a physical phone test.
+- No deployment or production database changes.

@@ -26,7 +26,7 @@ const server = await createPreviewServer({
   htmlPath,
   port,
   staticDir: preview ? path.join(root, 'dist') : undefined,
-  spa: !fixture,
+  spa: !fixture || path.basename(path.dirname(htmlPath)) === '.offline-study-preview.local',
   watch: !fixture && !preview,
   environment: fixture || preview ? undefined : await appEnvironment(root, 'development')
 })
