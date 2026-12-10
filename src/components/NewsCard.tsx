@@ -1,6 +1,7 @@
 import { CalendarDays, ExternalLink, Paperclip, Pin } from 'lucide-react'
 import { formatNewsDate, getNewsAttachments, getNewsLinks, NEWS_TYPE_LABELS, NewsPost } from '../lib/news'
 import { NewsImage } from './NewsImage'
+import { TelegramPhoto } from './TelegramNewsBody'
 
 type NewsCardProps = {
   post: NewsPost & { authorName: string; categoryName?: string }
@@ -10,10 +11,11 @@ type NewsCardProps = {
 export function NewsCard({ post, onOpen }: NewsCardProps) {
   const attachments = getNewsAttachments(post.attachments)
   const links = getNewsLinks(post)
+  const telegramCover = Array.isArray(post.telegram_blocks) ? post.telegram_blocks.find(block => block?.type === 'photo' && typeof block.path === 'string' && /^telegram\/[0-9]+\/[0-9]+-[0-9]+\.jpg$/.test(block.path))?.path : null
   return (
     <button type="button" onClick={onOpen}
       className="xelay-card xelay-news-card group min-w-0 overflow-hidden text-left transition-all hover:-translate-y-0.5 hover:shadow-md">
-      <NewsImage imagePath={post.image_path} imageUrl={post.image_url} className="block aspect-video w-full object-cover object-center" />
+      {telegramCover ? <TelegramPhoto path={telegramCover} className="block aspect-video w-full object-cover object-center" /> : <NewsImage imagePath={post.image_path} imageUrl={post.image_url} className="block aspect-video w-full object-cover object-center" />}
       <div className="p-5 sm:p-6">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">{NEWS_TYPE_LABELS[post.post_type]}</span>

@@ -8,6 +8,7 @@ import { NewsModerationQueue } from '../components/NewsModerationQueue'
 import { NewsSubmissionForm } from '../components/NewsSubmissionForm'
 import { NewsCard } from '../components/NewsCard'
 import { NewsCategoryManager } from '../components/NewsCategoryManager'
+import { TelegramNewsManager } from '../components/TelegramNewsManager'
 import { HalloweenPumpkin } from '../components/halloween/HalloweenPumpkin'
 import { useAuth } from '../context/AuthContext'
 import { useNewsUnread } from '../context/NewsUnreadContext'
@@ -380,6 +381,7 @@ export function NewsPage() {
 
         {authUser && <MiniGuide userId={authUser.id} topic="news" label="Підказки для новин" steps={NEWS_GUIDE} />}
         <section id="news-scope-panel" role="tabpanel" aria-labelledby={`news-${selectedScope}-tab`}>
+          {selectedScope === 'platform' && xelayUser?.isPlatformAdmin && <TelegramNewsManager key={authUser?.id} onPublished={() => void loadNews()} />}
           {!canReadScope ? scopePicker : <>
             <NewsComposer key={`composer:${feedKey}`} userId={authUser!.id} isPlatformAdmin={Boolean(xelayUser?.isPlatformAdmin)}
               isPlatformNewsEditor={Boolean(xelayUser?.isPlatformNewsEditor)}
