@@ -5,6 +5,10 @@
   "framework": "vite",
   "rewrites": [
     {
+      "source": "/api/news/telegram",
+      "destination": "/api/security/media-cleanup?xelay_media_route=telegram-news"
+    },
+    {
       "source": "/tools",
       "destination": "/seo/tools.html"
     },

@@ -12,6 +12,7 @@ import { NewsImage } from '../components/NewsImage'
 import { NewsEditor } from '../components/NewsEditor'
 import { NewsManagementActions } from '../components/NewsManagementActions'
 import { NewsResources } from '../components/NewsResources'
+import { TelegramNewsBody } from '../components/TelegramNewsBody'
 import { removeNewsFiles, removeNewsImage } from '../lib/newsMedia'
 
 interface NewsComment {
@@ -329,7 +330,7 @@ export function NewsPostPage() {
               {registrationUrl && <div className="sm:col-span-2"><a href={registrationUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background">Зареєструватися</a></div>}
             </dl>}
             <p className="mt-6 border-l-2 border-border pl-4 text-base font-medium leading-relaxed text-muted-foreground">{post.excerpt}</p>
-            <div className="mt-6 whitespace-pre-wrap break-words text-sm leading-7 sm:text-base">{post.body}</div>
+            <TelegramNewsBody blocks={post.telegram_blocks} body={post.body} sourceUrl={post.link_url} />
             <NewsResources attachments={post.attachments} links={post.links} linkUrl={post.link_url} className="mt-5" />
             <div className="mt-7 flex flex-wrap items-center gap-2 border-t border-border pt-5">
               <button onClick={() => void toggleLike()} aria-pressed={liked} className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors ${liked ? 'border-rose-300 bg-rose-500/10 text-rose-600 dark:text-rose-300' : 'border-border hover:bg-muted'}`}>

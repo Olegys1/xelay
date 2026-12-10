@@ -20,6 +20,7 @@ export const NEWS_TYPE_LABELS: Record<NewsPostType, string> = {
 }
 
 export interface NewsPost {
+  telegram_blocks?: unknown
   id: string
   university_id: string | null
   academic_unit_id: string | null

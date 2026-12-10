@@ -6,6 +6,7 @@ import { cleanIntegrityEvidence, evidenceStorage } from '../../server/teachingIn
 
 export const config = { maxDuration: 60 }
 export default async function handler(req: any, res: any) {
+  if (req.query?.xelay_media_route === 'telegram-news') return (await import('../../server/telegramNews.js')).handleTelegramNews(req, res)
   if (req.query?.xelay_media_route === 'opportunities-cover') return (await import('../../server/opportunitiesCover.js')).handleOpportunitiesCover(req, res)
   if (req.query?.xelay_media_route === 'opportunities-plus') return (await import('../../server/opportunitiesPlus.js')).handleOpportunitiesPlus(req, res)
   if (req.query?.xelay_upload_route === 'verify') return handleUploadContentVerification(req, res)
