@@ -24,7 +24,7 @@ export function TelegramNewsBody({ blocks, body, sourceUrl }: { blocks?: unknown
   return <div className="mt-6 min-w-0 space-y-4 break-words text-sm leading-7 sm:text-base">{blocks.slice(0, 300).map((block, index) => {
     if (block?.type === 'text' && typeof block.text === 'string') return <p key={index} className="whitespace-pre-wrap">{block.text}</p>
     if (block?.type === 'photo' && typeof block.path === 'string' && /^telegram\/[0-9]+\/[0-9]+-[0-9]+\.jpg$/.test(block.path)) return <TelegramPhoto key={`${index}:${block.path}`} path={block.path} />
-    if (block?.type === 'external' && source) return <a key={index} href={source} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-border bg-muted/40 p-4 text-primary hover:bg-muted">{block.mediaType === 'video' ? 'Переглянути відео у Telegram ↗' : 'Відкрити матеріал у Telegram ↗'}</a>
+    if (block?.type === 'external' && source) return <a key={index} href={source} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-border bg-muted/40 p-4 text-primary hover:bg-muted">Відкрити матеріал у Telegram ↗</a>
     return null
   })}</div>
 }

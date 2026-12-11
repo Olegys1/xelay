@@ -94,7 +94,7 @@ export function getNewsAttachments(value: unknown): NewsAttachment[] {
   return value.filter((attachment): attachment is NewsAttachment => (
     attachment !== null && typeof attachment === 'object'
     && typeof attachment.path === 'string'
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpe?g|png|webp|gif|avif|pdf|docx?|xlsx?|pptx?|txt|csv|zip)$/.test(attachment.path)
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpe?g|png|webp|gif|avif|pdf|docx?|xlsx?|pptx?|txt|csv|zip|mp4)$/.test(attachment.path)
     && typeof attachment.file_name === 'string' && attachment.file_name.length > 0 && attachment.file_name.length <= 180
     && typeof attachment.mime_type === 'string'
     && Number.isSafeInteger(attachment.file_size) && attachment.file_size > 0 && attachment.file_size <= MAX_NEWS_FILE_SIZE

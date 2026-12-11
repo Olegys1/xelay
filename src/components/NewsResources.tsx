@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, ExternalLink, FileText, Loader2 } from 'lucide-react'
 import { getNewsAttachments, getNewsLinks, type NewsAttachment } from '../lib/news'
-import { createNewsFileDownloadUrl, formatNewsFileSize, newsFileName } from '../lib/newsMedia'
+import { createNewsFileDownloadUrl, createNewsVideoUrl, formatNewsFileSize, newsFileName } from '../lib/newsMedia'
+
+function NewsVideo({ attachment }: { attachment: NewsAttachment }) {
+  const [url, setUrl] = useState(''), [error, setError] = useState(false)
+  useEffect(() => {
+    let active = true
+    setUrl(''); setError(false)
+    const load = () => { void createNewsVideoUrl(attachment).then(value => { if (active) setUrl(value) }).catch(() => { if (active) setError(true) }) }
+    load(); const timer = setInterval(load, 50 * 60 * 1000)
+    return () => { active = false; clearInterval(timer) }
+  }, [attachment.path])
+  return <li className="min-w-0"><p className="mb-2 break-words text-sm">{attachment.file_name}</p>{url && <video src={url} controls playsInline preload="metadata" onError={() => setError(true)} className="block max-h-[75dvh] w-full max-w-full rounded-xl bg-black" aria-label={attachment.file_name} />}{error && <p role="alert">Не вдалося відтворити відео. Оновіть сторінку або завантажте файл.</p>}{!url && !error && <p role="status">Завантажуємо відео…</p>}<NewsFileDownload attachment={attachment} embedded /></li>
+}
 
 type NewsResourcesProps = {
   attachments?: unknown
@@ -10,7 +22,7 @@ type NewsResourcesProps = {
   className?: string
 }
 
-function NewsFileDownload({ attachment }: { attachment: NewsAttachment }) {
+function NewsFileDownload({ attachment, embedded = false }: { attachment: NewsAttachment; embedded?: boolean }) {
   const fileName = newsFileName(attachment.file_name)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -49,8 +61,9 @@ function NewsFileDownload({ attachment }: { attachment: NewsAttachment }) {
     }
   }
 
+  const Container = embedded ? 'div' : 'li'
   return (
-    <li className="min-w-0">
+    <Container className="min-w-0">
       <button type="button" onClick={() => void download()} disabled={loading}
         aria-busy={loading} aria-label={`${loading ? 'Завантажуємо' : 'Завантажити'} файл ${fileName}`}
         className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-border bg-background px-3 py-3 text-left transition-colors hover:bg-muted/70 disabled:cursor-wait disabled:opacity-70">
@@ -62,7 +75,7 @@ function NewsFileDownload({ attachment }: { attachment: NewsAttachment }) {
         {loading ? <Loader2 size={17} aria-hidden="true" className="shrink-0 animate-spin text-muted-foreground" /> : <Download size={17} aria-hidden="true" className="shrink-0 text-muted-foreground" />}
       </button>
       {error && <p role="alert" className="mt-1.5 text-xs text-destructive">{error}</p>}
-    </li>
+    </Container>
   )
 }
 
@@ -76,7 +89,7 @@ export function NewsResources({ attachments, links, linkUrl, className = '' }: N
       {files.length > 0 && <section aria-label="Файли до новини">
         <h3 className="mb-2 text-sm font-semibold">Файли <span className="ml-1 text-xs font-normal text-muted-foreground">{files.length}</span></h3>
         <ul className="space-y-2">
-          {files.map((attachment) => <NewsFileDownload key={attachment.path} attachment={attachment} />)}
+          {files.map((attachment) => attachment.mime_type === 'video/mp4' ? <NewsVideo key={attachment.path} attachment={attachment} /> : <NewsFileDownload key={attachment.path} attachment={attachment} />)}
         </ul>
       </section>}
       {resourceLinks.length > 0 && <section aria-label="Посилання до новини">

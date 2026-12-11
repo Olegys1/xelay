@@ -36,7 +36,7 @@ export function NewsAttachmentsPicker({ files, onChange, existing = [], onRemove
 
   return <div className="min-w-0 space-y-2">
     <p id={`${id}-label`} className="text-sm font-medium">Файли <span className="font-normal text-muted-foreground">(необов’язково)</span></p>
-    <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP або фото. До 10 файлів, кожен до 20 МБ, разом до 50 МБ.</p>
+    <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP, відео MP4 або фото. До 10 файлів, кожен до 20 МБ, разом до 50 МБ.</p>
     <input ref={inputRef} type="file" multiple accept={NEWS_FILES_ACCEPT} disabled={disabled} onChange={selectFiles} tabIndex={-1} aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} className="hidden" />
     {count > 0 && <ul className="space-y-2">
       {existing.map((file) => <li key={file.path} className="flex min-w-0 items-center gap-2 rounded-xl border border-border px-3 py-2">
