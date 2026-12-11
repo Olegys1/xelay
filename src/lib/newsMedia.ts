@@ -60,6 +60,7 @@ export async function removeNewsImage(path: string): Promise<void> {
 
 const NEWS_FILES_BUCKET = 'xelay-news-files'
 const NEWS_FILE_MIMES: Record<string, string> = {
+  mp4: 'video/mp4',
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
   pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -87,7 +88,7 @@ function newsFileFormat(file: File): { extension: string; mime: string } {
     : extension === 'csv' ? ['application/vnd.ms-excel', 'text/plain']
       : ['docx', 'xlsx', 'pptx'].includes(extension) ? ['application/zip', 'application/x-zip-compressed'] : []
   if (typeof mime !== 'string' || (file.type && file.type !== 'application/octet-stream' && file.type !== mime && !aliases.includes(file.type))) {
-    throw new Error('Оберіть PDF, документ Word, Excel, PowerPoint, TXT, CSV, ZIP або фото JPEG, PNG, WebP, GIF чи AVIF.')
+    throw new Error('Оберіть PDF, документ Word, Excel, PowerPoint, TXT, CSV, ZIP, відео MP4 або фото JPEG, PNG, WebP, GIF чи AVIF.')
   }
   if (!file.size) throw new Error(`Файл «${newsFileName(file.name)}» порожній.`)
   if (file.size > MAX_NEWS_FILE_SIZE) throw new Error(`Файл «${newsFileName(file.name)}» завеликий. Максимальний розмір — 20 МБ.`)
@@ -151,5 +152,12 @@ export async function createNewsFileDownloadUrl(attachment: NewsAttachment): Pro
     console.error('Could not open news attachment:', error)
     throw new Error('Не вдалося відкрити файл. Оновіть сторінку та спробуйте ще раз.')
   }
+  return data.signedUrl
+}
+
+export async function createNewsVideoUrl(attachment: NewsAttachment): Promise<string> {
+  if (attachment.mime_type !== 'video/mp4' || !attachment.path.endsWith('.mp4')) throw new Error('INVALID_VIDEO')
+  const { data, error } = await supabase.storage.from(NEWS_FILES_BUCKET).createSignedUrl(attachment.path, 3600)
+  if (error || !data?.signedUrl) throw new Error('VIDEO_UNAVAILABLE')
   return data.signedUrl
 }

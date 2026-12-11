@@ -1,4 +1,5 @@
-.teaching-tests { display: grid; gap: 18px; }
+.teaching-tests { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 18px; }
+.teaching-tests > * { min-width: 0; max-width: 100%; }
 .teaching-tests[hidden] { display: none; }
 .teaching-test-archive-toolbar { display: grid; justify-items: start; gap: 10px; padding-block: 5px 12px; border-bottom: 1px solid hsl(var(--border)); }
 .teaching-test-archive-nav { display: inline-flex; flex-wrap: wrap; gap: 5px; padding: 5px; border: 1px solid hsl(var(--border)); border-radius: 16px; background: hsl(var(--muted) / .45); }
@@ -20,6 +21,9 @@
 @media (max-width: 480px) { .teaching-test-archive-nav { width: 100%; } .teaching-test-archive-nav button { flex: 1 1 120px; padding-inline: 10px; } }
 @media (prefers-reduced-motion: reduce) { .teaching-test-archive-list { animation: none; } .teaching-test-archive-nav button { transition: none; } }
 .teaching-test-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.teaching-student-test-card { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.teaching-student-test-card > *, .teaching-student-test-card .teaching-badge { min-width: 0; max-width: 100%; white-space: normal; }
+.teaching-student-test-card .teaching-test-actions { flex-wrap: wrap; }
 .teaching-test-heading h2 { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 .teaching-test-heading p { margin-top: 5px; color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.6; max-width: 650px; }
 .teaching-test-meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
