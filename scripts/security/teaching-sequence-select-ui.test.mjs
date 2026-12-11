@@ -1,3 +1,4 @@
+import * as teachingTestFullscreen from '../../src/lib/teachingTestFullscreen.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -93,7 +94,7 @@ test('student selection supports adding, ordering, returning and incomplete auto
     './TeachingIntegrityReport': { TeachingIntegrityReport: 'TeachingIntegrityReport' },
     './TeachingTestSingleTab': { TeachingTestSingleTab: 'TeachingTestSingleTab' },
     './TeachingSebLaunch': { TeachingSebLaunch: 'TeachingSebLaunch' },
-    '../../lib/studentTestArchive': studentTestArchive,
+    '../../lib/teachingTestFullscreen': teachingTestFullscreen, '../../lib/studentTestArchive': studentTestArchive,
     '../../lib/teaching': {}, '../../lib/teachingTests': {}, '../../lib/teachingTestPractice': {},
     '../../lib/teachingTestAnswerOutbox': evaluate('src/lib/teachingTestAnswerOutbox.ts', {}),
     './TeachingRubrics': {}, './TeachingTestQuestionImages': {}, './TeachingTestContent': { TeachingTestContent: 'TeachingTestContent' },
