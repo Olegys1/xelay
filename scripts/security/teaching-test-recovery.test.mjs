@@ -10,6 +10,13 @@ function load(path, globals) {
  return module.exports
 }
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve()}
+test('phones, tablets and touch laptops avoid keyboard-sensitive native fullscreen',()=>{
+ const {teachingTestUsesNativeFullscreen: uses}=load('lib/teachingTestFullscreen.ts',{})
+ assert.equal(uses({maxTouchPoints:5,coarsePointer:true}),false)
+ assert.equal(uses({maxTouchPoints:5,coarsePointer:false}),false)
+ assert.equal(uses({maxTouchPoints:0,coarsePointer:true}),false)
+ assert.equal(uses({maxTouchPoints:0,coarsePointer:false}),true)
+})
 function fixture(initial='visible') {
  const effects=[], events=new Map(), timers=new Map(), reports=[], storage=Object.create({getItem(k){return this[k]??null},setItem(k,v){this[k]=v},removeItem(k){delete this[k]}})
  let tick=0,id=0, online=true
@@ -23,6 +30,10 @@ function fixture(initial='visible') {
 test('transient visibility loss does not submit; sustained departure submits once',async()=>{
  const h=fixture();h.hide();await h.advance(1000);h.show();await h.advance(1000);assert.equal(h.reports.length,0)
  h.hide();await h.advance(1500);assert.equal(h.reports.length,1);h.cleanup()
+})
+test('keyboard resize and focus events do not submit an answer or record an exit',async()=>{
+ const h=fixture();h.event('blur');h.event('resize');h.event('focus');await h.advance(10000)
+ assert.equal(h.reports.length,0);assert.equal(Object.keys(h.storage).length,0);h.cleanup()
 })
 test('reload lifecycle in either event order does not manufacture an exit',async()=>{
  for(const first of [true,false]){const h=fixture();if(first)h.hide();h.event('pagehide');if(!first)h.hide();await h.advance(2000);assert.equal(h.reports.length,0);h.show();h.event('pageshow');h.hide();await h.advance(1500);assert.equal(h.reports.length,1);h.cleanup()}

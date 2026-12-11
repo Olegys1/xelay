@@ -1,4 +1,5 @@
 import { localTeachingProctoring } from '../../lib/teachingProctoringAvailability'
+import { teachingTestUsesNativeFullscreen } from '../../lib/teachingTestFullscreen'
 import { TeachingIntegrityMonitor } from './TeachingIntegrityMonitor'
 import { TeachingIntegrityReport } from './TeachingIntegrityReport'
 import { TeachingSebLaunch } from './TeachingSebLaunch'
@@ -263,6 +264,7 @@ function TeachingTestSession({ repository, initialDetail, testId, groupId, userI
     return () => { document.removeEventListener('fullscreenchange', changed); leaveFullscreen() }
   }, [leaveFullscreen])
   function enterFullscreen() {
+    if (!teachingTestUsesNativeFullscreen({ maxTouchPoints: navigator.maxTouchPoints || 0, coarsePointer: window.matchMedia?.('(any-pointer: coarse)').matches || false })) return
     const target = fullscreenRoot.current
     if (!target?.requestFullscreen || document.fullscreenEnabled === false || document.fullscreenElement) return
     fullscreenRequest.current = target
